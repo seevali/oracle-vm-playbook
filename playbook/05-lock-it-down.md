@@ -58,7 +58,7 @@ timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --apply' < scripts/harden.sh
 Before its first change, the script saves the starting state in a folder `/root/harden-vm-before-<date and time>/` on the VM (row `before-save`). `--revert` uses it to put back exactly what was there. Each row says `ok` (already so), `changed` or `FAILED: <reason>`. Safe to run twice.
 
 Expect: no `FAILED` row.
-If not: the reason is on the row. Nothing that failed is half done in a way that harms access: SSH is not touched by this cell. Run `--revert` (Undo) if you want the VM back as it was, and note the row in an issue (chapter 07, "Keeping this playbook honest").
+If not: the reason is on the row. A row `ipv6 input rules FAILED: /etc/iptables or netfilter-persistent is missing ...` means the package that loads the IPv6 rules at boot is not installed (it was on the VM named in the Checked on line): install it, after `. ./my.env`, with `ssh "$VM" 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent'` (general knowledge, not run for this playbook), then run this cell again. Nothing that failed is half done in a way that harms access: SSH is not touched by this cell. Run `--revert` (Undo) if you want the VM back as it was, and note the row in an issue (chapter 07, "Keeping this playbook honest").
 
 ## Step 3. Verify: check again
 
@@ -74,7 +74,7 @@ If not: see "How to read the check" at the end of this chapter.
 
 This is the one step in the playbook where a mistake can lock you out of your own VM. The script is built to take the change back by itself if your new login fails; that has not been run on any machine yet (see the Checked on line). Read the whole step before you run its first cell.
 
-**How it protects you.** The SSH server keeps every connection that is already open; the new settings apply only to new logins. So the test that counts is a **fresh** login, made after the change. Before it puts the new settings file in place, `--apply-ssh` sets a timer on the VM (`vm-sshd-wayback`) that removes the new settings and tells the SSH server to re-read its settings after **180 seconds**. Only `--confirm-ssh` stops that timer. If you never get to confirm, because the login fails, the timer puts SSH back the way it was, by itself.
+**How it protects you.** The SSH server keeps every connection that is already open; the new settings apply only to new logins. So the test that counts is a **fresh** login, made after the change. Before it puts the new settings file in place, `--apply-ssh` sets a timer on the VM (`vm-sshd-wayback`) that takes the new settings back (it removes the new file, or puts back the one an earlier, confirmed run left) and tells the SSH server to re-read its settings after **180 seconds**. Only `--confirm-ssh` stops that timer. If you never get to confirm, because the login fails, the timer puts SSH back the way it was, by itself.
 
 **Timing.** Cells 4b, 4c and 4d must all be done within 3 minutes of starting 4b. They take a few seconds each. Have this page open at 4b before you start.
 
@@ -98,7 +98,7 @@ timeout 120 ssh -o BatchMode=yes "$VM" 'bash -s -- --apply-ssh' < scripts/harden
 ```
 
 Expect: `way back armed: vm-sshd-wayback fires in 180 s ...`, `sshd reloaded`, the five settings as the SSH server now reads them (among them `permitrootlogin no`, `allowusers ubuntu`, `x11forwarding no`, `logingracetime 30`), and `run the fresh-login test now, then --confirm-ssh within 3 minutes`. Go to 4c at once.
-If not: every refusal of this mode changes nothing and says so (`nothing changed`, or `sshd -t failed; ... removed`). `a way-back timer ... is still armed` means an earlier attempt is still counting down: wait 4 minutes and start again at 4a. `ssh.service is not active: ssh.socket starts it ...` instead of `sshd reloaded` is not an error: on that image the SSH server starts on demand and reads the new settings at the next login.
+If not: a refusal before the timer is armed changes nothing and says `nothing changed`. A failure after that (for example `sshd -t failed`, with the SSH server's own lines above it naming the broken file) is taken back by the script at once, which then says `way back done now: ... is as it was before this run and the timer is stopped`. `a way-back timer ... is still armed` means an earlier attempt is still counting down: wait 4 minutes and start again at 4a. `ssh.service is not active: ssh.socket starts it ...` instead of `sshd reloaded` is not an error: on that image the SSH server starts on demand and reads the new settings at the next login.
 
 ### 4c. Verify: a fresh login, from a new connection
 
@@ -110,7 +110,7 @@ timeout 30 ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none "$VM" 'i
 `-o ControlMaster=no -o ControlPath=none` makes sure ssh opens a brand-new connection and does not reuse one that was open before the change; a reused connection would succeed even with a broken SSH server. If you allowed more users, repeat the login for each of them.
 
 Expect: `ubuntu`.
-If not: **run nothing more on the VM. Do not run 4d.** Wait 4 minutes. The timer removes the new settings and the SSH server re-reads the old ones. Then run 4a: it should work again. Look at what 4b printed (the `allowusers` line above all) before you try again.
+If not: **run nothing more on the VM. Do not run 4d.** Wait 4 minutes. The timer takes the new settings back and the SSH server re-reads the old ones. Then run 4a: it should work again. Look at what 4b printed (the `allowusers` line above all) before you try again.
 
 ### 4d. Cell: confirm (only if 4c printed your user name)
 
@@ -120,7 +120,7 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'bash -s -- --confirm-ssh' < scripts/harde
 ```
 
 Expect: the five settings, then `way back stopped; the SSH settings in /etc/ssh/sshd_config.d/10-vm-hardening.conf are now permanent`.
-If not: `no way-back timer is armed (it may have fired already)` means you were later than 3 minutes: the timer has already removed the settings, and you are back where you were before 4b. Nothing is broken. Start again at 4a and be quicker between the cells.
+If not: `no way-back timer is armed (it may have fired already)` means you were later than 3 minutes: the timer has already taken the settings back, and you are back where you were before 4b. Nothing is broken. Start again at 4a and be quicker between the cells.
 
 ### 4e. Verify: the SSH rows are now ok
 
@@ -201,7 +201,7 @@ Rows that need a word:
 | `ipv6 input rules`, `rules.v6 file` | Item 3, live and as saved for the next boot. |
 | `rpcbind off`, `modemmanager off`, `apport off` | Item 5. |
 | `sysctl settings` | Item 6. |
-| `sshd permitrootlogin`, `sshd allowusers`, `sshd x11forwarding`, `sshd logingracetime` | Item 4, as the SSH server really runs (`sshd -T`). `NOT OK` until Step 4 is done. `allowusers` compares with `--ssh-users` (default: your own user). |
+| `sshd permitrootlogin`, `sshd allowusers`, `sshd x11forwarding`, `sshd logingracetime` | Item 4, as the SSH server really runs (`sshd -T`). `NOT OK` until Step 4 is done. `allowusers` compares with `--ssh-users` (default: your own user). When the SSH server cannot read its settings, one row `sshd settings NOT OK: sshd -T failed: ...` names the file and line instead. |
 | `sshd passwordauth` | Password login is off. Oracle's Ubuntu images come so (seen on one VM of this kind; not checked on a fresh image). If it is `NOT OK`, something turned password login on: find the file, after `. ./my.env`, with `ssh "$VM" 'sudo grep -ri passwordauthentication /etc/ssh/'`. |
 | `listening sockets` | Every program that listens on a network address other than the VM's own loopback is an expected one: the SSH server on its port, the network address client on udp 68 (and udp 546 for IPv6), the tunnel connector on udp. `NOT OK` lists the others. If one is your own service on purpose (a container with a published port, for example), add `--expect-listen "<port>,<port>"` to every `--check` cell. |
 | `unattended-upgrades` | The automatic security updates run. |
@@ -224,7 +224,7 @@ Expect: `sshd reloaded` and `/etc/ssh/sshd_config.d/10-vm-hardening.conf removed
 timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --revert' < scripts/harden.sh
 ```
 
-Expect: the rows `guard jump and chain removed`, `unit removed`, `rule script removed`, `ipv6 input removed`, `rules.v6 restored`, `services restored`, `kernel settings restored`. The `ipv6 input` row can instead say `info: the rules of --apply are not in INPUT; nothing removed` (nothing to take back), or `FAILED: rules of --apply still in INPUT`; after a `FAILED` row the cell ends with `1 row(s) not ok` and an error. The services (with `/etc/default/apport`, removed if `--apply` created it) and kernel settings come back exactly as the folder `/root/harden-vm-before-.../` recorded them before the first `--apply`. That folder stays on the VM.
+Expect: the rows `guard jump and chain removed`, `unit removed`, `rule script removed`, `ipv6 input removed`, `rules.v6 restored` (or `removed`, when there was no file before), `services restored`, `kernel settings restored`, then `before-folder info: renamed to ...`. Each `removed` or `restored` is printed only after the script read the result back. The script's IPv6 rules are removed wherever they sit; rules of your own, also between them, stay. Instead of `removed`, the `ipv6 input` row can say `info: the rules of --apply are not in INPUT; nothing removed` (nothing to take back), and the `rules.v6` row `info: not written by --apply; left as it is`. A step that did not work says `FAILED: <reason>`; the cell then ends with `N row(s) not ok` and an error. The services (with `/etc/default/apport`, removed if `--apply` created it) and kernel settings come back exactly as the folder `/root/harden-vm-before-.../` recorded them before the first `--apply`. After a revert whose rows are all ok, that folder is renamed to `/root/harden-vm-before-...-reverted-<date and time>/`, so a later `--apply` records a fresh starting state; after a `FAILED` row it keeps its name, for the next `--revert`.
 
 Then `vm-harden-check` (Step 1) shows the items `NOT OK` again, as on a fresh VM.
 

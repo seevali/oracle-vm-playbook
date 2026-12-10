@@ -151,11 +151,11 @@ If not: `permission denied ... docker.sock` means the session still predates the
 Package upgrades are not taken back: `apt` cannot do that safely, and you would not want old, unpatched packages back. The script's header gives the commands for what can be taken back. Run them on the VM (for example after `ssh "$VM"`):
 
 ```text {"ignore":"true"}
-sudo swapoff /swapfile && sudo sed -i '\|^/swapfile |d' /etc/fstab && sudo rm -f /swapfile /etc/sysctl.d/60-swappiness.conf
+sudo swapoff /swapfile; sudo sed -i '\|^/swapfile |d' /etc/fstab; sudo rm -f /swapfile /etc/sysctl.d/60-swappiness.conf; sudo sysctl -w vm.swappiness=60
 sudo timedatectl set-timezone <the zone that the first check showed>
 ```
 
-The first line removes the swap file, its line in `/etc/fstab` and the swappiness setting. The second sets the time zone back; the zone the VM had before is the one Step 2 printed on the row `time zone ...` (`MISSING is <zone>`). If the script replaced a different `/etc/apt/apt.conf.d/20auto-upgrades`, your earlier file is kept beside it as `20auto-upgrades.bak`.
+The first line removes the swap file, its line in `/etc/fstab` and the swappiness setting, and sets the live swappiness back to the kernel's default, 60. Each part runs even if the one before it fails: `swapoff` says `Invalid argument` when the swap was not on, and that is fine. The second sets the time zone back; the zone the VM had before is the one Step 2 printed on the row `time zone ...` (`MISSING is <zone>`). If the script replaced a different `/etc/apt/apt.conf.d/20auto-upgrades`, your earlier file is kept beside it as `20auto-upgrades.bak` (the file as it was before the first change; a later run does not overwrite it).
 
 Docker has no undo in this script. If you installed it and want it gone: first take back chapter 05 with its cell `vm-harden-revert` (chapter 05, Undo). That `--revert` takes back everything chapter 05's `--apply` added, not only the Docker guard: also the IPv6 rules, the disabled services (and `/etc/default/apport`, which it removes if `--apply` created it) and the kernel settings. It leaves the SSH daemon item alone. Then follow "Uninstall Docker Engine" on https://docs.docker.com/engine/install/ubuntu/ (general knowledge, not run for this playbook), then remove `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.asc` so `apt` stops trusting Docker's key. Once Docker is gone, run chapter 05's Steps 1 to 3 again (check, apply, check), so the rest of chapter 05 is back; without Docker, its Docker items are skipped.
 
