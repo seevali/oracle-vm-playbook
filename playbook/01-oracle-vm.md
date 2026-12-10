@@ -93,7 +93,7 @@ Two entries in the laptop's SSH configuration (`~/.ssh/config`) let you type `ss
 - `<VM>-direct` (for example `myvm-direct`): the direct way. It stays as it is after chapter 04, for emergencies while port 22 is still open.
 - `<VM>` (for example `myvm`): the name every later cell uses. Chapter 04 replaces it with an entry that goes through the tunnel.
 
-The helper `scripts/ssh-config-block.sh` writes each entry between two marker lines and touches nothing else in the file. Before its first change it keeps a copy of your file as `~/.ssh/config.before-oracle-vm-playbook`.
+The helper `scripts/ssh-config-block.sh` writes each entry between two marker lines and touches nothing else in the file. Before every change it keeps a copy of your file: the first as `~/.ssh/config.before-oracle-vm-playbook`, each later one with a date added to that name. No copy is overwritten, so they add up; delete old ones when you no longer need them.
 
 `StrictHostKeyChecking accept-new` makes SSH remember the VM's identity (its host key) at the first connection without asking, and refuse later if it ever changes. Asking is not possible in the cells, and the VM was created minutes ago by you.
 
