@@ -1,0 +1,54 @@
+# Oracle VM playbook
+
+A step-by-step guide to your own free Linux server in Oracle Cloud, reached safely over SSH through Cloudflare.
+
+## For whom
+
+For someone who has not run a cloud server before, on macOS, Linux, or Windows with WSL 2. You should be able to open a terminal and paste a command; everything else is explained on the way.
+
+## What you end up with
+
+- An Oracle Cloud account with one "Always Free" ARM virtual machine (4 processor cores and 24 GB of memory at most) running Ubuntu 24.04.
+- A quota rule in the account that makes Oracle refuse anything above the free allowance, and a budget that mails you if money is spent anyway.
+- SSH from your computer to the VM through a Cloudflare Tunnel, behind a login with your e-mail address. The VM has no port open to the internet.
+- A hardened, updated system, and if you like, a comfortable shell and editor on it.
+
+## The chapters
+
+Follow them in order. Each one starts with what you need and what you get, and ends with how to undo it.
+
+| Chapter | What it does |
+|---|---|
+| [00 Before you start](playbook/00-before-you-start.md) | what you need, a check of your tools, your values in `my.env` |
+| [01 The Oracle account and the free VM](playbook/01-oracle-vm.md) | the account, the network, the VM, the SSH key, first login |
+| [02 Staying free](playbook/02-staying-free.md) | the quota guard and a budget alert |
+| [03 First login and baseline](playbook/03-first-login-baseline.md) | updates, swap, time zone, packages |
+| [04 Cloudflare Tunnel](playbook/04-cloudflare-tunnel.md) | SSH through the tunnel with a login in front; closing the public SSH port |
+| [05 Lock it down](playbook/05-lock-it-down.md) | hardening: check, apply, check; a probe from outside |
+| [06 Developer comfort](playbook/06-developer-comfort.md) | optional: zsh, tmux, Neovim, short SSH names |
+| [07 Upkeep](playbook/07-upkeep.md) | monthly checks, how to undo each step, common faults |
+
+Plan on about two hours for chapters 00 to 05, most of it waiting for Oracle.
+
+## How to use it
+
+Get a copy of this repository on your computer (on Windows, inside WSL) and open the folder.
+
+**With VS Code and Runme.** Install the VS Code extension Runme (`stateful.runme`; VS Code suggests it when you open this folder). Open a chapter: each command block gets a Run button, and its output appears under it. Run the cells from top to bottom.
+
+**Without Runme.** Open the chapter in any Markdown viewer, open a terminal in the repository's folder, and paste each command block into it in order. Blocks marked as text (expected output, statements to paste into a web console) are not meant to be run.
+
+Each command block reads your own values (the VM's address, your SSH key's path, your domain) from the file `my.env`, which chapter 00 creates from `my.env.example`.
+
+## Nothing personal is committed
+
+`my.env` holds your values and is ignored by git (`.gitignore`), so it never ends up in a commit. It holds no secret. Passwords, tokens and private keys are never written into this folder: the chapters keep your SSH key in `~/.ssh` and ask for the Cloudflare token only when it is needed, without saving it. If you change the playbook and share your changes, run `bash tools/lint.sh` first; it looks for addresses, e-mail addresses and identifiers that should not be there.
+
+## What this is not
+
+- Not a course on Linux or on cloud computing: it explains what each step needs, no more.
+- Not a way to run anything on the VM; it ends with a safe, empty machine. What you put on it is up to you.
+- Not affiliated with Oracle or Cloudflare. Their consoles change; where a chapter describes a screen, it says when it was written and what to look for.
+- Not a guarantee of zero cost. The guard in chapter 02 covers compute and storage; read the chapter before you use any other Oracle service.
+
+For people who change the playbook: `CONVENTIONS.md`.
