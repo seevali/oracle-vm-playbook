@@ -52,3 +52,7 @@ Each command block reads your own values (the VM's address, your SSH key's path,
 - Not a guarantee of zero cost. The guard in chapter 02 covers compute and storage; read the chapter before you use any other Oracle service.
 
 For people who change the playbook: `CONVENTIONS.md`.
+
+## Licence
+
+The MIT License; the text is in `LICENSE`.
