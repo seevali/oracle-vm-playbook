@@ -80,9 +80,9 @@ Partly tried by the playbook's author on 2026-12-11 (the download, the import, a
    - `libgcc libstdc++`: the libraries VS Code names for Alpine, so its server can run in WSL (https://code.visualstudio.com/docs/remote/linux, table "Tips by Linux distribution").
    - `bash`: every chapter runs its cells with bash, and the scripts are bash scripts. Alpine has only a smaller shell (`ash`) until you add it.
    - `openssh-client-default` (`ssh`), `openssh-keygen` (`ssh-keygen`), `git`, `curl`, `netcat-openbsd` (`nc`), `coreutils` (GNU `timeout`): the tools cell 1 below checks. All are in Alpine's `main` repository (https://pkgs.alpinelinux.org/packages).
-5. Still as root, create your own user, here `yourname` (put your own in its place; `adduser` asks for a password), and make it the default user of this distribution. `adduser` is from https://wiki.alpinelinux.org/wiki/Setting_up_a_new_user; the `[user]` section of `/etc/wsl.conf` is from https://learn.microsoft.com/en-us/windows/wsl/wsl-config. Not tried on a PC.
+5. Still as root, create your own user, here `yourname` (put your own in its place; `adduser` asks for a password), and make it the default user of this distribution. `adduser` is from https://wiki.alpinelinux.org/wiki/Setting_up_a_new_user; the `[user]` section of `/etc/wsl.conf` is from https://learn.microsoft.com/en-us/windows/wsl/wsl-config. `-s /bin/bash` makes bash your login shell; without it Alpine's `adduser` gives you `/bin/sh` (`-s SHELL`, "Login shell", in https://busybox.net/downloads/BusyBox.html). Not tried on a PC; `-s /bin/bash` not tried at all.
    ```text {"ignore":"true"}
-   adduser yourname
+   adduser -s /bin/bash yourname
    printf '[user]\ndefault=yourname\n' >> /etc/wsl.conf
    exit
    ```
