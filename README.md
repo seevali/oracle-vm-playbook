@@ -2,6 +2,16 @@
 
 A step-by-step guide to your own free Linux server in Oracle Cloud, reached safely over SSH through Cloudflare.
 
+## Status
+
+This playbook was written in December 2026. The scripts' `--check` modes were run read-only on one Ubuntu 24.04 arm64 VM on Oracle Cloud.
+
+The steps in Oracle's and Cloudflare's web consoles were written from one account's setup and have not yet been walked through by a newcomer. Console pages change, and a step may not match what you see.
+
+The modes that change a machine (`--apply`, `--revert`, and the SSH daemon modes of `scripts/harden.sh`) had not been run on a fresh VM when this was written. Chapter 05 keeps a way back open for that reason. Read each chapter's `Checked on` line and its Undo section before you run it.
+
+Reports of a step that does not match are welcome as issues.
+
 ## For whom
 
 For someone who has not run a cloud server before, on macOS, Linux, or Windows with WSL 2. You should be able to open a terminal and paste a command; everything else is explained on the way.
