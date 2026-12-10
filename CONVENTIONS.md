@@ -6,7 +6,7 @@ This file is for whoever writes or changes a chapter or a script. Readers who on
 
 A set of Markdown chapters under `playbook/` that a newcomer follows from top to bottom to get: an Oracle Cloud account, one Always Free ARM virtual machine ("the VM") running Ubuntu, a guard that keeps the account inside the free allowance, SSH through a Cloudflare Tunnel with a login in front, a hardened system, and (optional) a developer setup. The chapters are ordinary Markdown. With the VS Code extension Runme (`stateful.runme`) each command block becomes a cell with a Run button; without it, the reader copies the commands into a terminal. Both ways must work.
 
-The reader's own computer is called **the laptop**. It is macOS, Linux, or Windows with WSL 2 (commands run inside WSL). The cloud machine is called **the VM**.
+The reader's own computer is called **the laptop**. It is macOS, Linux, or Windows with WSL 2 running Ubuntu or Alpine (commands run inside WSL). The cloud machine is called **the VM**.
 
 ## Chapters and their order
 
@@ -47,6 +47,7 @@ The reader's own computer is called **the laptop**. It is macOS, Linux, or Windo
   ```
   ````
 - Names are unique across the whole repository, lower case, words joined by `-`.
+- Where a command differs between the Linux distributions in WSL, there is one cell per distribution, named with the suffix `-ubuntu` or `-alpine` (for example `laptop-install-tools-ubuntu`); a cell that is the same everywhere stays single, without a suffix.
 - A cell that needs the reader's values starts with `. ./my.env` (see below).
 - A cell that changes something is safe to run twice and says what it changed. Where a script has modes, the order is always `--check`, then `--apply`, then `--check` again, as three cells.
 - A cell never contains a real value: no address, no host name, no user name other than `ubuntu`, no e-mail address. Placeholders are the variables below, or documentation values: `203.0.113.10` for an address, `example.com` for a domain, `you@example.com` for an e-mail address.

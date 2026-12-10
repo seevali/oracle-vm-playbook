@@ -14,7 +14,7 @@ Reports of a step that does not match are welcome as issues.
 
 ## For whom
 
-For someone who has not run a cloud server before, on macOS, Linux, or Windows with WSL 2. You should be able to open a terminal and paste a command; everything else is explained on the way.
+For someone who has not run a cloud server before, on macOS, Linux, or Windows with WSL 2 running Ubuntu (the default) or Alpine (for PCs low on disk or memory; chapter 00 shows the steps for each). You should be able to open a terminal and paste a command; everything else is explained on the way.
 
 ## What you end up with
 
