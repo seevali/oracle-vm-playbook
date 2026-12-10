@@ -48,6 +48,8 @@ Get a copy of this repository on your computer (on Windows, inside WSL) and open
 
 **Without Runme.** Open the chapter in any Markdown viewer, open a terminal in the repository's folder, and paste each command block into it in order. Blocks marked as text (expected output, statements to paste into a web console) are not meant to be run.
 
+**With an AI agent.** `AGENTS.md` says what an agent may do here, where it stops and asks you, and how to give it browser tools.
+
 Each command block reads your own values (the VM's address, your SSH key's path, your domain) from the file `my.env`, which chapter 00 creates from `my.env.example`.
 
 ## Nothing personal is committed
