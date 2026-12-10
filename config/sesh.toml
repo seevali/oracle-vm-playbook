@@ -1,0 +1,14 @@
+# Installed to ~/.config/sesh/sesh.toml by scripts/dev-tmux.sh (chapter 06 of the playbook).
+# Named sessions for the picker (Ctrl-a f) and for `ssh <VM>.<name>` from the laptop.
+# A name listed here is created with its folder and startup command; any other name becomes a plain session in ~.
+# Add your own, one [[session]] each. Example of a project session:
+#   [[session]]
+#   name = "web"
+#   path = "~/projects/web"
+#   startup_command = "nvim"
+
+# "main": your home folder on top, the system log below (Ctrl-c in the lower pane stops following it).
+[[session]]
+name = "main"
+path = "~"
+startup_command = "tmux split-window -v -l 30% 'sudo journalctl -f -n 50' && tmux select-pane -U"
