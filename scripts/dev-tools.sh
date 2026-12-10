@@ -8,7 +8,7 @@
 #   bash scripts/dev-tools.sh --apply "$VM" --with-claude-code    the same, and installs Claude Code (off by default)
 #
 # What --apply does on the VM:
-#   - apt packages: ripgrep fd-find bat eza git-delta btop; links ~/.local/bin/fd and ~/.local/bin/bat, because
+#   - apt packages: git ripgrep fd-find bat eza git-delta btop; links ~/.local/bin/fd and ~/.local/bin/bat, because
 #     Ubuntu names those programs fdfind and batcat
 #   - Neovim into /opt/nvim-linux-arm64, linked as /usr/local/bin/nvim (Ubuntu's own Neovim is too old for LazyVim)
 #   - LazyVim's starter configuration into ~/.config/nvim, only when that folder does not exist yet (yours is kept),
@@ -43,6 +43,7 @@ CFG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config"
 T=300
 fail=0
 row() { printf '%-26s %-8s %s\n' "$1" "$2" "${3:-}"; case "$2" in ok|info|changed) ;; *) fail=1 ;; esac; return 0; }
+stop() { row "$1" FAIL "${2:-failed on the VM; the lines above say why}"; exit 1; }
 q() { local c; c="bash -c $(printf '%q' "$1") vm"; shift; [ $# -gt 0 ] && c="$c$(printf ' %q' "$@")"; printf '%s' "$c"; }
 vm()    { local c; c="$(q "$@")"; timeout "$T" ssh -n -o BatchMode=yes "$HOST" "$c"; }
 vm_in() { local c; c="$(q "$@")"; timeout "$T" ssh -o BatchMode=yes "$HOST" "$c"; }
@@ -50,7 +51,7 @@ vm_in() { local c; c="$(q "$@")"; timeout "$T" ssh -o BatchMode=yes "$HOST" "$c"
 NVIM_V=0.12.7
 LAZYDOCKER_V=0.25.2
 ATUIN_V=18.26.0
-PKGS=(ripgrep fd-find bat eza git-delta btop)
+PKGS=(git ripgrep fd-find bat eza git-delta btop)
 GITCFG=(core.pager delta interactive.diffFilter "delta --color-only" delta.navigate true merge.conflictStyle zdiff3)
 
 # --- read-only probes (used by both modes) ---------------------------------------------------------------
@@ -103,22 +104,24 @@ fi
 
 m="$(missing_pkgs)"
 if [ -n "$m" ]; then
-  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}"
+  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}" || stop "packages" "apt-get failed on the VM"
   row "packages" changed "installed: $m"
 else row "packages" ok "already installed"; fi
 
 if [ "$(links_ok)" = yes ]; then row "fd and bat links" ok "already present"
-else vm 'mkdir -p ~/.local/bin; ln -sf /usr/bin/fdfind ~/.local/bin/fd; ln -sf /usr/bin/batcat ~/.local/bin/bat'; row "fd and bat links" changed "~/.local/bin/fd, ~/.local/bin/bat"; fi
+else vm 'mkdir -p ~/.local/bin; ln -sf /usr/bin/fdfind ~/.local/bin/fd; ln -sf /usr/bin/batcat ~/.local/bin/bat' || stop "fd and bat links"; row "fd and bat links" changed "~/.local/bin/fd, ~/.local/bin/bat"; fi
 
 if [ "$(nvim_has)" = yes ]; then row "neovim" ok "already $NVIM_V"
 else
   vm 'set -e; d="$(mktemp -d)"; curl -fsSL -o "$d/nvim.tgz" "https://github.com/neovim/neovim/releases/download/v$1/nvim-linux-arm64.tar.gz"
-      sudo rm -rf /opt/nvim-linux-arm64; sudo tar -C /opt -xzf "$d/nvim.tgz"; sudo ln -sf /opt/nvim-linux-arm64/bin/nvim /usr/local/bin/nvim; rm -rf "$d"' "$NVIM_V"
+      s="$(sudo mktemp -d /opt/nvim-new.XXXXXX)"; sudo tar -C "$s" -xzf "$d/nvim.tgz" || { sudo rm -rf "$s" "$d"; exit 1; }
+      sudo rm -rf /opt/nvim-linux-arm64; sudo mv "$s/nvim-linux-arm64" /opt/; sudo rm -rf "$s"
+      sudo ln -sf /opt/nvim-linux-arm64/bin/nvim /usr/local/bin/nvim; rm -rf "$d"' "$NVIM_V" || stop "neovim" "download or unpack failed"
   row "neovim" changed "installed $NVIM_V into /opt/nvim-linux-arm64"
 fi
 
 if [ "$(nvim_conf)" = yes ]; then row "~/.config/nvim" ok "present, kept as it is"
-else vm 'set -e; git clone -q https://github.com/LazyVim/starter ~/.config/nvim; rm -rf ~/.config/nvim/.git'; row "~/.config/nvim" changed "LazyVim starter copied; it is your configuration now"; fi
+else vm 'set -e; git clone -q https://github.com/LazyVim/starter ~/.config/nvim; rm -rf ~/.config/nvim/.git' || stop "~/.config/nvim" "git clone of the LazyVim starter failed"; row "~/.config/nvim" changed "LazyVim starter copied; it is your configuration now"; fi
 
 n="$(lazy_count)"
 if [ "$n" -ge 20 ]; then row "neovim plugins" ok "$n already synced"
@@ -130,14 +133,14 @@ fi
 if [ "$(bin_has lazydocker "$LAZYDOCKER_V")" = yes ]; then row "lazydocker" ok "already $LAZYDOCKER_V"
 else
   vm 'set -e; d="$(mktemp -d)"; curl -fsSL -o "$d/ld.tgz" "https://github.com/jesseduffield/lazydocker/releases/download/v$1/lazydocker_$1_Linux_arm64.tar.gz"
-      tar -C "$d" -xzf "$d/ld.tgz" lazydocker; sudo install -m 755 "$d/lazydocker" /usr/local/bin/lazydocker; rm -rf "$d"' "$LAZYDOCKER_V"
+      tar -C "$d" -xzf "$d/ld.tgz" lazydocker; sudo install -m 755 "$d/lazydocker" /usr/local/bin/lazydocker; rm -rf "$d"' "$LAZYDOCKER_V" || stop "lazydocker" "download or install failed"
   row "lazydocker" changed "installed $LAZYDOCKER_V"
 fi
 
 if [ "$(bin_has atuin "$ATUIN_V")" = yes ]; then row "atuin" ok "already $ATUIN_V"
 else
   vm 'set -e; d="$(mktemp -d)"; curl -fsSL -o "$d/a.tgz" "https://github.com/atuinsh/atuin/releases/download/v$1/atuin-aarch64-unknown-linux-gnu.tar.gz"
-      tar -C "$d" -xzf "$d/a.tgz"; b="$(find "$d" -name atuin -type f | head -1)"; sudo install -m 755 "$b" /usr/local/bin/atuin; rm -rf "$d"' "$ATUIN_V"
+      tar -C "$d" -xzf "$d/a.tgz"; b="$(find "$d" -name atuin -type f | head -1)"; sudo install -m 755 "$b" /usr/local/bin/atuin; rm -rf "$d"' "$ATUIN_V" || stop "atuin" "download or install failed"
   row "atuin" changed "installed $ATUIN_V"
 fi
 if [ "$(atuin_db)" = yes ]; then row "atuin history" ok "already imported"
@@ -145,18 +148,18 @@ else T=600 vm '/usr/local/bin/atuin import auto >/dev/null 2>&1 || true'; [ "$(a
 
 m="$(git_unset)"
 if [ -z "$m" ]; then row "git settings" ok "already set"
-else vm 'while [ $# -ge 2 ]; do [ -n "$(git config --global --get "$1" 2>/dev/null)" ] || git config --global "$1" "$2"; shift 2; done' "${GITCFG[@]}"; row "git settings" changed "set: $m"; fi
+else vm 'while [ $# -ge 2 ]; do [ -n "$(git config --global --get "$1" 2>/dev/null)" ] || git config --global "$1" "$2"; shift 2; done' "${GITCFG[@]}" || stop "git settings"; row "git settings" changed "set: $m"; fi
 
 r="$(vm_in 'set -e; f="$HOME/.local/bin/vm-edit"; t="$(mktemp)"; cat > "$t"; mkdir -p ~/.local/bin ~/projects
   if [ -f "$f" ] && cmp -s "$t" "$f"; then rm -f "$t"; echo same; exit 0; fi
   if [ -e "$f" ]; then b="$f.before-oracle-vm-playbook"; [ -e "$b" ] && b="$b.$(date +%Y%m%d-%H%M%S)"; cp -p "$f" "$b"; echo "replaced; your previous file is kept as ${b#"$HOME"/}"; else echo written; fi
-  install -m 755 "$t" "$f"; rm -f "$t"' < "$CFG/vm-edit")"
+  install -m 755 "$t" "$f"; rm -f "$t"' < "$CFG/vm-edit")" || stop "~/.local/bin/vm-edit" "could not write it"
 [ "$r" = same ] && row "~/.local/bin/vm-edit" ok "already the same" || row "~/.local/bin/vm-edit" changed "$r"
 row "~/projects" ok "present"
 
 if [ "$CLAUDE" = yes ]; then
   if [ "$(claude_has)" = yes ]; then row "claude code" ok "already installed"
-  else T=600 vm 'set -e; curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1'
+  else T=600 vm 'set -e; curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1' || true
     [ "$(claude_has)" = yes ] && row "claude code" changed "installed; sign in by running claude on the VM" || row "claude code" FAIL "the installer did not leave ~/.local/bin/claude"
   fi
 else row "claude code" info "skipped (add --with-claude-code to install it)"; fi

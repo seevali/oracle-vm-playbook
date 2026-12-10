@@ -32,6 +32,7 @@ CFG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config"
 T=300
 fail=0
 row() { printf '%-26s %-8s %s\n' "$1" "$2" "${3:-}"; case "$2" in ok|info|changed) ;; *) fail=1 ;; esac; return 0; }
+stop() { row "$1" FAIL "${2:-failed on the VM; the lines above say why}"; exit 1; }
 # vm CODE [ARGS...]: run a bash snippet on the VM, ARGS become $1.. there. vm_in: the same, with this script's stdin.
 q() { local c; c="bash -c $(printf '%q' "$1") vm"; shift; [ $# -gt 0 ] && c="$c$(printf ' %q' "$@")"; printf '%s' "$c"; }
 vm()    { local c; c="$(q "$@")"; timeout "$T" ssh -n -o BatchMode=yes "$HOST" "$c"; }
@@ -82,19 +83,19 @@ put() { vm_in 'set -e; f="$HOME/$1"; t="$(mktemp)"; cat > "$t"
 
 m="$(missing_pkgs)"
 if [ -n "$m" ]; then
-  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}"
+  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}" || stop "packages" "apt-get failed on the VM"
   row "packages" changed "installed: $m"
 else row "packages" ok "already installed"; fi
 
 if [ "$(fzf_state)" = present ]; then row "fzf zsh key bindings" ok "already present"
 else
   vm 'set -e; echo "path-include=/usr/share/doc/fzf/*" | sudo tee /etc/dpkg/dpkg.cfg.d/fzf-zsh >/dev/null
-      sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --reinstall fzf >/dev/null'
+      sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --reinstall fzf >/dev/null' || stop "fzf zsh key bindings"
   row "fzf zsh key bindings" changed "wrote /etc/dpkg/dpkg.cfg.d/fzf-zsh, reinstalled fzf"
 fi
 
-vm 'mkdir -p ~/.cache/zsh'
-r="$(put "$CFG/zshrc" .zshrc 644)"
+vm 'mkdir -p ~/.cache/zsh' || stop "~/.zshrc" "could not create ~/.cache/zsh"
+r="$(put "$CFG/zshrc" .zshrc 644)" || stop "~/.zshrc" "could not write it"
 [ "$r" = same ] && row "~/.zshrc" ok "already the same" || row "~/.zshrc" changed "$r"
 
 if [ "$(block_state)" = same ]; then row "~/.bashrc block" ok "already the same"
