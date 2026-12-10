@@ -5,12 +5,12 @@ shell: bash
 
 # 07 Upkeep
 
-Checked on: 2026-12-10, both scripts' `--check` run against the maintainer's VM (the baseline check showed upgrades pending that were not security fixes, as step 2 describes). Not yet walked through by a newcomer. The upgrade, reboot and undo cells have not been run on any machine as written here. The Oracle console steps in "When something is wrong" and "Undo everything" are general knowledge, not walked through; each says where to check it.
+Checked on: 2026-12-10, both scripts' `--check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud (the baseline check showed upgrades pending that were not security fixes, as step 2 describes). Not yet walked through by a newcomer. The upgrade, reboot and undo cells have not been run on any machine as written here. The Oracle console steps in "When something is wrong" and "Undo everything" are general knowledge, not walked through; each says where to check it.
 
-**You need:** chapters 03 to 05 done.
-**You get:** a monthly routine of about 15 minutes that keeps the VM patched and tells you early when something drifts; a list of common faults and their fixes; the way to take the whole setup back.
-**Time:** 15 minutes a month.
-**Where:** the laptop, the VM over ssh, now and then the Oracle and Cloudflare consoles.
+- **You need:** chapters 03 to 05 done.
+- **You get:** a monthly routine of about 15 minutes that keeps the VM patched and tells you early when something drifts; a list of common faults and their fixes; the way to take the whole setup back.
+- **Time:** 15 minutes a month.
+- **Where:** the laptop, the VM over ssh, now and then the Oracle and Cloudflare consoles.
 
 ## Why once a month
 
@@ -35,12 +35,12 @@ If not: a login URL, or nothing until the timeout, means the Access login has ex
 ```sh {"name":"vm-upkeep-checks"}
 . ./my.env
 echo "=== baseline"
-timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check --tz $TZ_NAME" < scripts/baseline.sh
+timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check ${TZ_NAME:+--tz $TZ_NAME}" < scripts/baseline.sh
 echo "=== harden"
 timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --check' < scripts/harden.sh
 ```
 
-If you gave `--ssh-users` or `--expect-listen` in chapter 05, add the same to the harden line; with Docker, add `--with-docker` to the baseline line.
+If you gave `--ssh-users` or `--expect-listen` in chapter 05, add the same to the harden line.
 
 Expect: in the baseline part, every row `ok` or `info` **except** `upgrades applied  MISSING N package(s) to upgrade`. That row is expected every month: the automatic updates install security fixes only, the rest waits for step 3. In the harden part, every row `ok` or `info`.
 If not: any other row that is not `ok` names its reason. Chapter 03, Step 4 and chapter 05, "How to read the check" explain each row; "When something is wrong" below covers a row that turned bad after an update.
@@ -51,7 +51,7 @@ The baseline script's `--apply` brings every package up to date and makes sure t
 
 ```sh {"name":"vm-upkeep-upgrade"}
 . ./my.env
-timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply --tz $TZ_NAME" < scripts/baseline.sh
+timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply ${TZ_NAME:+--tz $TZ_NAME}" < scripts/baseline.sh
 ```
 
 With Docker, add `--with-docker`, as in chapter 03.
@@ -59,7 +59,7 @@ With Docker, add `--with-docker`, as in chapter 03.
 Expect: `upgrades applied  changed`, no `FAILED` row. Look at the row `reboot required`.
 If not: a `FAILED` row carries its reason; a package lock usually means the daily automatic update is running at the same moment: wait ten minutes and run the cell again.
 
-### 4. Reboot, if required
+### 4. Cells: reboot, if required
 
 If the row `reboot required` (or `reboot-required` in the harden check) says `info: yes`, reboot now. A security fix for the kernel or a core library protects you only after the reboot; until then the old, vulnerable code is still running. Doing it now, right after the upgrade, means that if anything does not come back, you know which change caused it.
 
@@ -72,15 +72,15 @@ echo "reboot requested; run the next cell to wait for the VM"
 ```sh {"name":"vm-upkeep-reboot-verify"}
 . ./my.env
 sleep 45
+back=no
 for try in $(seq 1 20); do
   if timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM" 'echo "back, up since $(uptime -s)"; [ -e /var/run/reboot-required ] && echo "reboot still required" || echo "no reboot required"; systemctl is-active cloudflared'; then
-    exit 0
+    back=yes; break
   fi
   echo "not back yet (try $try of 20), waiting 15 s"
   sleep 15
 done
-echo "FAILED: the VM did not answer within about 12 minutes"
-exit 1
+[ "$back" = yes ] || echo "FAILED: the VM did not answer within about 12 minutes"
 ```
 
 Expect: `back, up since <a minute or two ago>`, `no reboot required`, `active`. Then run step 2 again: every row should be as before the reboot.
@@ -111,9 +111,9 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'systemctl is-active cloudflared; systemct
 Expect: `active`, `enabled`, a version, and a small number of errors. A few errors a month are normal: the connector logs one each time its line to Cloudflare drops and is made again.
 If not: since you came in through the tunnel, the connector must be running; anything other than `active` here is odd: look at `sudo journalctl -u cloudflared -n 50 --no-pager` on the VM. Many errors point at the same place. In the Cloudflare dashboard, under **Networks → Tunnels**, the tunnel should show **Healthy**. The connector is updated by step 3, because it comes from Cloudflare's package source (chapter 04, Step 2).
 
-### 7. The Cloudflare login
+### The Cloudflare login
 
-There is nothing to do each month: the next `ssh "$VM"` after 24 hours asks you to log in again. Chapter 04, "Living with it", explains what that looks like in a terminal and in a cell, and how to clear a login that keeps coming back.
+This is not a step; there is nothing to do each month: the next `ssh "$VM"` after 24 hours asks you to log in again. Chapter 04, "Living with it", explains what that looks like in a terminal and in a cell, and how to clear a login that keeps coming back.
 
 ## When something is wrong
 
@@ -143,7 +143,7 @@ To give back the whole setup, go backwards through the chapters, so you never lo
 1. Chapter 04, Undo, steps 4, 5 and 7 only: in the Cloudflare dashboard, delete the Access application, the public host name (and its DNS record) and the tunnel. These live at Cloudflare and outlive the VM.
 2. Chapter 01, Undo: terminate the VM in Oracle's console, with its boot volume, then the network chapter 01 made. A deleted boot volume cannot be brought back: copy off anything you want to keep first.
 3. Chapter 02, Undo: the quota policy `free-allowance-guard` and the budget alert. Do this last on Oracle's side, so the guard protects you until nothing is left that could cost money.
-4. On the laptop: `bash scripts/ssh-config-block.sh remove main` and `bash scripts/ssh-config-block.sh remove direct` remove the two ssh entries and leave the rest of `~/.ssh/config` alone (`~/.ssh/config.before-oracle-vm-playbook` is the copy made before the playbook's first change). Delete the key pair `SSH_KEY` and `SSH_KEY.pub` only if you use it nowhere else. `cloudflared` on the laptop can stay or go. Delete `my.env`.
+4. On the laptop: `bash scripts/ssh-config-block.sh remove main`, `bash scripts/ssh-config-block.sh remove direct` and `bash scripts/ssh-config-block.sh remove sessions` (chapter 06) remove the playbook's ssh entries and leave the rest of `~/.ssh/config` alone (`~/.ssh/config.before-oracle-vm-playbook` is the copy made before the playbook's first change). Delete the key pair `SSH_KEY` and `SSH_KEY.pub` only if you use it nowhere else. `cloudflared` on the laptop can stay or go. Delete `my.env`.
 
 Closing the Oracle or Cloudflare account itself is not covered here; each vendor's help pages describe it.
 

@@ -5,12 +5,12 @@ shell: bash
 
 # 05 Lock it down
 
-Checked on: 2026-12-10, `scripts/harden.sh --check` run against the maintainer's VM, where the same items had been applied by the script this one is made from on 2026-12-09 and survived a reboot with every check row `ok`. Not yet walked through by a newcomer. The modes `--apply`, `--revert`, `--apply-ssh`, `--confirm-ssh` and `--revert-ssh` of `scripts/harden.sh` have not been run on any machine in the form this playbook ships: you are among the first to run them. The way back for each is in Undo, and the SSH step undoes itself if anything goes wrong.
+Checked on: 2026-12-10, `scripts/harden.sh --check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been applied by the script this one is made from on 2026-12-09 and survived a reboot with every check row `ok`. Not yet walked through by a newcomer. The modes `--apply`, `--revert`, `--apply-ssh`, `--confirm-ssh` and `--revert-ssh` of `scripts/harden.sh` have not been run on any machine in the form this playbook ships: you are among the first to run them. The way back for each is in Undo, and the SSH step is built to undo itself if you do not confirm it.
 
-**You need:** chapters 03 and 04 done: `ssh "$VM"` goes through the Cloudflare Tunnel and port 22 is closed in Oracle's security list. If you installed Docker in chapter 03, it is running.
-**You get:** a second wall on the VM itself: fewer services, stricter SSH, IPv6 closed, Docker's ports guarded; and proof from outside that nothing answers.
-**Time:** about 30 minutes.
-**Where:** the laptop; most cells reach the VM over ssh.
+- **You need:** chapters 03 and 04 done: `ssh "$VM"` goes through the Cloudflare Tunnel and port 22 is closed in Oracle's security list. If you installed Docker in chapter 03, it is running.
+- **You get:** a second wall on the VM itself: fewer services, stricter SSH, IPv6 closed, Docker's ports guarded; and proof from outside that nothing answers.
+- **Time:** about 30 minutes.
+- **Where:** the laptop; most cells reach the VM over ssh.
 
 ## Why harden a machine nothing can reach
 
@@ -72,9 +72,9 @@ If not: see "How to read the check" at the end of this chapter.
 
 ## Step 4. The SSH daemon change
 
-This is the one step in the playbook where a mistake can lock you out of your own VM. It is built so that it cannot: read the whole step before you run its first cell.
+This is the one step in the playbook where a mistake can lock you out of your own VM. The script is built to take the change back by itself if your new login fails; that has not been run on any machine yet (see the Checked on line). Read the whole step before you run its first cell.
 
-**How it protects you.** The SSH server keeps every connection that is already open; the new settings apply only to new logins. So the test that counts is a **fresh** login, made after the change. Before it changes anything, `--apply-ssh` sets a timer on the VM (`vm-sshd-wayback`) that removes the new settings and tells the SSH server to re-read its settings after **180 seconds**. Only `--confirm-ssh` stops that timer. If you never get to confirm, because the login fails, the timer puts SSH back the way it was, by itself.
+**How it protects you.** The SSH server keeps every connection that is already open; the new settings apply only to new logins. So the test that counts is a **fresh** login, made after the change. Before it puts the new settings file in place, `--apply-ssh` sets a timer on the VM (`vm-sshd-wayback`) that removes the new settings and tells the SSH server to re-read its settings after **180 seconds**. Only `--confirm-ssh` stops that timer. If you never get to confirm, because the login fails, the timer puts SSH back the way it was, by itself.
 
 **Timing.** Cells 4b, 4c and 4d must all be done within 3 minutes of starting 4b. They take a few seconds each. Have this page open at 4b before you start.
 
@@ -134,7 +134,7 @@ If not: see "How to read the check" below.
 
 ## Step 5. Verify: it all survives a reboot
 
-The rules of items 1 to 3 are loaded at boot by other programs than the script (a system unit, `netfilter-persistent`, the kernel settings files). The only proof that they come back is a reboot. Do it now, while you remember what you changed. On the maintainer's VM all check rows were `ok` before and after such a reboot (2026-12-09).
+The rules of items 1 to 3 are loaded at boot by other programs than the script (a system unit, `netfilter-persistent`, the kernel settings files). The only proof that they come back is a reboot. Do it now, while you remember what you changed. On the VM named in the Checked on line, all check rows were `ok` before and after such a reboot (2026-12-09).
 
 ```sh {"name":"vm-harden-reboot"}
 . ./my.env
@@ -145,16 +145,16 @@ echo "reboot requested; run the next cell to wait for the VM"
 ```sh {"name":"vm-harden-reboot-verify"}
 . ./my.env
 sleep 45
+back=no
 for try in $(seq 1 20); do
   if timeout 60 ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM" 'echo "back, up since $(uptime -s)"'; then
     timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --check' < scripts/harden.sh && echo "ALL OK after reboot"
-    exit
+    back=yes; break
   fi
   echo "not back yet (try $try of 20), waiting 15 s"
   sleep 15
 done
-echo "FAILED: the VM did not answer within about 12 minutes"
-exit 1
+[ "$back" = yes ] || echo "FAILED: the VM did not answer within about 12 minutes"
 ```
 
 Expect: `back, up since ...`, the check rows, and `ALL OK after reboot`. Through the tunnel this can take a minute or two longer than a direct login: the connector on the VM must start and reach Cloudflare first.
@@ -188,7 +188,7 @@ This probe proves what the first wall lets through. It cannot test the second wa
 Each row of `--check` is one item. The states:
 
 - `ok`: the item is as this chapter wants it.
-- `NOT OK: <reason>`: it is not; the reason says what differs. Running `--apply` fixes every row except the SSH rows (Step 4) and the drift rows below. The check exits with an error as long as one row is `NOT OK`. (The playbook's conventions call this state `MISSING`; this script says `NOT OK`.)
+- `NOT OK: <reason>`: it is not; the reason says what differs. Running `--apply` fixes every row except the SSH rows (Step 4) and the drift rows below. The check exits with an error as long as one row is `NOT OK`.
 - `info: ...`: information only; never makes the check fail.
 
 Rows that need a word:
@@ -202,7 +202,7 @@ Rows that need a word:
 | `rpcbind off`, `modemmanager off`, `apport off` | Item 5. |
 | `sysctl settings` | Item 6. |
 | `sshd permitrootlogin`, `sshd allowusers`, `sshd x11forwarding`, `sshd logingracetime` | Item 4, as the SSH server really runs (`sshd -T`). `NOT OK` until Step 4 is done. `allowusers` compares with `--ssh-users` (default: your own user). |
-| `sshd passwordauth` | Password login is off. Oracle's Ubuntu images come so (seen on the maintainer's VM; not checked on a fresh image). If it is `NOT OK`, something turned password login on: find the file with `ssh "$VM" 'sudo grep -ri passwordauthentication /etc/ssh/'`. |
+| `sshd passwordauth` | Password login is off. Oracle's Ubuntu images come so (seen on one VM of this kind; not checked on a fresh image). If it is `NOT OK`, something turned password login on: find the file, after `. ./my.env`, with `ssh "$VM" 'sudo grep -ri passwordauthentication /etc/ssh/'`. |
 | `listening sockets` | Every program that listens on a network address other than the VM's own loopback is an expected one: the SSH server on its port, the network address client on udp 68, the tunnel connector on udp. `NOT OK` lists the others. If one is your own service on purpose (a container with a published port, for example), add `--expect-listen "<port>,<port>"` to every `--check` cell. |
 | `unattended-upgrades` | The automatic security updates run. |
 | `reboot-required  info: yes/no` | An update is waiting for a reboot. See chapter 07. |
@@ -210,7 +210,7 @@ Rows that need a word:
 
 ## Undo
 
-Two separate commands, in this order. `--revert-ssh` only removes the stricter SSH settings, so it can never lock you out.
+Two separate commands, in this order. `--revert-ssh` only removes the stricter SSH settings file and tells the SSH server to re-read its settings; like the other SSH modes, it has not been run on any machine yet.
 
 ```sh {"name":"vm-harden-revert-ssh"}
 . ./my.env
@@ -230,4 +230,4 @@ Then `vm-harden-check` (Step 1) shows the items `NOT OK` again, as on a fresh VM
 
 ## Next
 
-`06-developer-comfort.md` (optional): a comfortable shell and editor on the VM. Or `07-upkeep.md`: what to do once a month.
+`playbook/06-developer-comfort.md` (optional): a comfortable shell and editor on the VM. Or `playbook/07-upkeep.md`: what to do once a month.
