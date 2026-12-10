@@ -5,7 +5,7 @@ shell: bash
 
 # 04 SSH through a Cloudflare Tunnel
 
-Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on one Ubuntu 24.04 arm64 VM on Oracle Cloud. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written.
+Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on one Ubuntu 24.04 arm64 VM on Oracle Cloud. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written. Windows with WSL and Alpine: on 2026-12-11 Alpine was downloaded, imported and connected to VS Code on a PC (chapter 00); the install of `cloudflared` and `wslu` on Alpine given in Step 7 is not tried.
 
 - **You need:** chapters 00 to 03 done: `ssh "$VM"` and `ssh "${VM}-direct"` both reach the VM. A domain whose DNS is managed by Cloudflare (the `example.com` in `TUNNEL_HOSTNAME=ssh.example.com`). `TUNNEL_HOSTNAME` and `ACCESS_EMAIL` filled in `my.env`.
 - **You get:** `ssh "$VM"` goes through a Cloudflare Tunnel with a Cloudflare login in front of it; port 22 of the VM is closed to the internet.
@@ -138,7 +138,15 @@ command -v cloudflared && cloudflared --version || echo "MISSING: cloudflared is
 Expect: a path and a version.
 If not, install it, following https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ (not run for you here):
 - macOS: `brew install cloudflared` (with Homebrew).
-- Linux on Debian or Ubuntu, and Windows with WSL 2: the six lines of Step 2's cell from `sudo mkdir` to `sudo apt-get install`, typed in your laptop's (or WSL's) terminal; with WSL install it inside WSL, not on Windows.
+- Linux on Debian or Ubuntu, and Windows with WSL 2 and Ubuntu: the six lines of Step 2's cell from `sudo mkdir` to `sudo apt-get install`, typed in your laptop's (or WSL's) terminal; with WSL install it inside WSL, not on Windows.
+- Windows with WSL 2 and Alpine: `cloudflared` is not in Alpine's stable package repositories (only in `testing`, on the development branch `edge`: https://pkgs.alpinelinux.org/packages?name=cloudflared&branch=edge). Take Cloudflare's own Linux program instead, the file `cloudflared-linux-amd64` that the page above links, and put it into `/usr/local/bin/cloudflared` with mode 755 (readable and runnable by everyone, writable only by root). Type this in a root terminal of Alpine (in PowerShell: `wsl --distribution Alpine --user root`), not in Runme; then run the cell above again. Not tried on a PC; whether this program runs on Alpine is checked by the playbook's container test.
+  ```text {"ignore":"true"}
+  mkdir -p /usr/local/bin
+  curl -fL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+  install -m 755 /tmp/cloudflared /usr/local/bin/cloudflared
+  rm /tmp/cloudflared
+  cloudflared --version
+  ```
 - Other Linux: the page lists packages and binaries.
 
 ### Cell: point the `main` ssh entry at the tunnel
@@ -170,7 +178,7 @@ cloudflared access login "https://$TUNNEL_HOSTNAME"
 ```
 
 A browser opens on Cloudflare's login page: enter `ACCESS_EMAIL`, then the code from the e-mail. The command ends when the login is done.
-On Windows with WSL the browser opens only when WSL knows how to start one: install the package `wslu` in WSL; the cell then sets `BROWSER=wslview` itself, because a variable exported in another terminal does not reach the cell. If no browser opens, `cloudflared` prints the login URL: open it in any browser by hand.
+On Windows with WSL the browser opens only when WSL knows how to start one: install the package `wslu` in WSL (on Alpine, as root: `apk add wslu`; it is in Alpine's `community` repository, https://pkgs.alpinelinux.org/packages?name=wslu&branch=v3.25; not tried on a PC); the cell then sets `BROWSER=wslview` itself, because a variable exported in another terminal does not reach the cell. If no browser opens, `cloudflared` prints the login URL: open it in any browser by hand.
 
 ### Verify: SSH through the tunnel, and the direct way still works
 
