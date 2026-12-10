@@ -1,6 +1,6 @@
 # Oracle VM playbook
 
-A step-by-step guide to your own free Linux server in Oracle Cloud, reached safely over SSH through Cloudflare.
+A step-by-step guide to your own free Linux server in Oracle Cloud, reached over SSH through Cloudflare.
 
 ## Status
 
@@ -8,7 +8,7 @@ This playbook was written in December 2026. The scripts' `--check` modes were ru
 
 The steps in Oracle's and Cloudflare's web consoles were written from one account's setup and have not yet been walked through by a newcomer. Console pages change, and a step may not match what you see.
 
-The modes that change a machine (`--apply`, `--revert`, and the SSH daemon modes of `scripts/harden.sh`) had not been run on a fresh VM when this was written. Chapter 05 keeps a way back open for that reason. Read each chapter's `Checked on` line and its Undo section before you run it.
+The modes that change a machine (`--apply`, `--revert`, and the SSH daemon modes of `scripts/harden.sh`) have not been run on a fresh VM. On 2026-12-10 they were run in throwaway `ubuntu:24.04` Docker containers, with no extra privileges beyond network administration. That run included the SSH daemon modes with systemd running, a lock-out undone by the way back, and the services being switched off and back on. The defects it found were fixed before publication. A container could not show swap, kernel settings, rules being restored at boot, a reboot, or Oracle's own image, so those are still unproven on a fresh VM. Chapter 05 keeps a way back open for that reason. Read each chapter's `Checked on` line and its Undo section before you run it.
 
 Reports of a step that does not match are welcome as issues.
 
@@ -57,7 +57,7 @@ Each command block reads your own values (the VM's address, your SSH key's path,
 ## What this is not
 
 - Not a course on Linux or on cloud computing: it explains what each step needs, no more.
-- Not a way to run anything on the VM; it ends with a safe, empty machine. What you put on it is up to you.
+- Not a way to run anything on the VM; it ends with an empty machine. What you put on it is up to you.
 - Not affiliated with Oracle or Cloudflare. Their consoles change; where a chapter describes a screen, it says when it was written and what to look for.
 - Not a guarantee of zero cost. The guard in chapter 02 covers compute and storage; read the chapter before you use any other Oracle service.
 

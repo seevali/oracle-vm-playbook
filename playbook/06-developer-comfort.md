@@ -35,7 +35,7 @@ Everything that is downloaded from the internet, besides Ubuntu packages through
 
 **Your own files are kept.** When a script is about to replace a configuration file you already have on the VM and the two differ, it first keeps your version beside it as `<file>.before-oracle-vm-playbook` (a later replacement adds a date to that name) and its output row says so. An existing `~/.config/nvim` is never replaced at all.
 
-**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `FAIL` (a test on the VM did not pass; the reason is on the row); `info` (for your information, not a fault). An `--apply` row can also say `changed`; an `--apply` step that fails ends the run with a `FAIL` row naming the step. The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
+**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `FAIL` (a test on the VM did not pass, or the connection to the VM was lost; the reason is on the row); `info` (for your information, not a fault). An `--apply` row can also say `changed`; an `--apply` step that fails ends the run with a `FAIL` row naming the step (`UNKNOWN` when the connection ended before the VM said whether the `~/.bashrc` block was written: run `--check`). The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
 
 ## 1. The shell: zsh inside tmux
 
@@ -65,7 +65,7 @@ bash scripts/dev-shell.sh --check "$VM"
 ```
 
 Expect: every row `ok`, and `login shell ok /bin/bash (kept on purpose)` or `/usr/bin/bash`.
-If not: a `MISSING` row after `--apply` means a step failed; run `--apply` again and read the row it prints. `cannot reach` means ssh failed: if it printed a Cloudflare login link, open it, sign in, run again. `~/.bashrc block FAIL broken markers ...` means a marker line of the block in `~/.bashrc` is missing, doubled or out of order: the script changed nothing; fix those lines by hand, then run `--apply` again. Each later change to `~/.bashrc` keeps a dated copy of the file beside it.
+If not: a `MISSING` row after `--apply` means a step failed; run `--apply` again and read the row it prints. `cannot reach` means ssh failed: if it printed a Cloudflare login link, open it, sign in, run again. `~/.bashrc block FAIL broken markers ...` (from `--check` or `--apply`) means a marker line of the block in `~/.bashrc` is missing, doubled or out of order: the script changed nothing; fix those lines by hand, then run `--apply` again. Each later change to `~/.bashrc` keeps a dated copy of the file beside it.
 
 ## 2. tmux: sessions that outlive the connection
 
