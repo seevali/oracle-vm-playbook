@@ -5,7 +5,7 @@ shell: bash
 
 # 05 Lock it down
 
-Checked on: 2026-12-10, `scripts/harden.sh --check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been applied by the script this one is made from on 2026-12-09 and survived a reboot with every check row `ok`. Not yet walked through by a newcomer. The modes `--apply`, `--revert`, `--apply-ssh`, `--confirm-ssh` and `--revert-ssh` of `scripts/harden.sh` have not been run on any machine in the form this playbook ships: you are among the first to run them. The way back for each is in Undo, and the SSH step is built to undo itself if you do not confirm it.
+Checked on: 2026-12-10, `scripts/harden.sh --check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been applied by the script this one is made from on 2026-12-09 and survived a reboot with every check row `ok`. Not yet walked through by a newcomer. The modes `--apply`, `--revert`, `--apply-ssh`, `--confirm-ssh` and `--revert-ssh` of `scripts/harden.sh` were run in throwaway containers on 2026-12-10, not yet on a fresh VM; the later fixes to the SSH way back, the undo on failure and the timer were tested without a real systemd: you are among the first to run them on a VM. The way back for each is in Undo, and the SSH step is built to undo itself if you do not confirm it.
 
 - **You need:** chapters 03 and 04 done: `ssh "$VM"` goes through the Cloudflare Tunnel and port 22 is closed in Oracle's security list. If you installed Docker in chapter 03, it is running.
 - **You get:** a second wall on the VM itself: fewer services, stricter SSH, IPv6 closed, Docker's ports guarded; and proof from outside that nothing answers.
@@ -72,7 +72,7 @@ If not: see "How to read the check" at the end of this chapter.
 
 ## Step 4. The SSH daemon change
 
-This is the one step in the playbook where a mistake can lock you out of your own VM. The script is built to take the change back by itself if your new login fails; that has not been run on any machine yet (see the Checked on line). Read the whole step before you run its first cell.
+This is the one step in the playbook where a mistake can lock you out of your own VM. The script is built to take the change back by itself if your new login fails; that was run in a container with systemd on 2026-12-10, not yet on a fresh VM, and the later fixes were tested without a real systemd (see the Checked on line). Read the whole step before you run its first cell.
 
 **How it protects you.** The SSH server keeps every connection that is already open; the new settings apply only to new logins. So the test that counts is a **fresh** login, made after the change. Before it puts the new settings file in place, `--apply-ssh` sets a timer on the VM (`vm-sshd-wayback`) that takes the new settings back (it removes the new file, or puts back the one an earlier, confirmed run left) and tells the SSH server to re-read its settings after **180 seconds**. Only `--confirm-ssh` stops that timer. If you never get to confirm, because the login fails, the timer puts SSH back the way it was, by itself.
 
@@ -210,7 +210,7 @@ Rows that need a word:
 
 ## Undo
 
-Two separate commands, in this order. `--revert-ssh` only removes the stricter SSH settings file and tells the SSH server to re-read its settings; like the other SSH modes, it has not been run on any machine yet.
+Two separate commands, in this order. `--revert-ssh` only removes the stricter SSH settings file and tells the SSH server to re-read its settings; like the other SSH modes, it was run in a container with systemd on 2026-12-10, not yet on a fresh VM, and the later fixes were tested without a real systemd.
 
 ```sh {"name":"vm-harden-revert-ssh"}
 . ./my.env

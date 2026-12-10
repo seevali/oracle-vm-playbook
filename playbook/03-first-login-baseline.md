@@ -5,7 +5,7 @@ shell: bash
 
 # 03 First login and baseline
 
-Checked on: 2026-12-10, `scripts/baseline.sh --check` run on one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`), the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. Undo at the end shows the way back.
+Checked on: 2026-12-10, `scripts/baseline.sh --check` run on one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`) was run in a throwaway container on 2026-12-10, not yet on a fresh VM; the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. Undo at the end shows the way back.
 
 - **You need:** chapters 00 to 02 done: `my.env` filled in, and `ssh "$VM"` reaches the VM (chapter 01).
 - **You get:** an up-to-date VM that installs security fixes by itself, has a swap file, runs in your time zone and, if you want it, has Docker.
