@@ -28,7 +28,7 @@ The script `scripts/harden.sh` does this in small, separate items. Each can be c
 |---|---|---|
 | 1. Docker guard (only with Docker) | A rule chain `VM-GUARD` at the top of Docker's own `DOCKER-USER` chain drops every packet that arrives on the public network interface unless it answers a connection the VM started. Containers still reach each other. | A container port published by mistake, which Docker would otherwise open to anyone the security list lets through. |
 | 2. Metadata block (only with Docker) | The same chain stops containers from reaching `169.254.0.0/16`, Oracle's instance metadata service, except the name server on port 53. A small system unit, `vm-guard.service`, puts the chain back each time Docker starts. | A container reading facts about your instance and, should the instance ever get cloud permissions, the tokens for them. |
-| 3. IPv6 inbound | Replies, ICMPv6, loopback and SSH are accepted on IPv6; everything else is refused. Saved in `/etc/iptables/rules.v6` so it comes back at boot. | The day the VM gets an IPv6 address, every service on it being reachable over IPv6, past the IPv4 rules. |
+| 3. IPv6 inbound | Replies, ICMPv6, loopback, SSH and DHCPv6 replies (how the VM gets an IPv6 address) are accepted on IPv6; everything else is refused. Saved in `/etc/iptables/rules.v6` so it comes back at boot. | The day the VM gets an IPv6 address, every service on it being reachable over IPv6, past the IPv4 rules. |
 | 4. SSH daemon (its own step below) | No root login, only the users you name, no X11 forwarding (graphical programs over SSH), 30 seconds to log in. | Guessing attacks on `root` and on other accounts, and idle half-open logins. |
 | 5. Unused services off | `rpcbind` (for network file shares, listens on port 111) and `ModemManager` (for mobile modems) are switched off and masked; crash reporting (`apport`) is off. | Services that listen or run for no reason; crash reports that can contain the memory of a program holding secrets. |
 | 6. Kernel settings | The VM sends no ICMP redirects and accepts no IPv6 redirects (messages that change where traffic goes); privileged programs leave no core dumps. | A neighbour on the network re-routing the VM's traffic; secrets in crash dumps. |
@@ -203,7 +203,7 @@ Rows that need a word:
 | `sysctl settings` | Item 6. |
 | `sshd permitrootlogin`, `sshd allowusers`, `sshd x11forwarding`, `sshd logingracetime` | Item 4, as the SSH server really runs (`sshd -T`). `NOT OK` until Step 4 is done. `allowusers` compares with `--ssh-users` (default: your own user). |
 | `sshd passwordauth` | Password login is off. Oracle's Ubuntu images come so (seen on one VM of this kind; not checked on a fresh image). If it is `NOT OK`, something turned password login on: find the file, after `. ./my.env`, with `ssh "$VM" 'sudo grep -ri passwordauthentication /etc/ssh/'`. |
-| `listening sockets` | Every program that listens on a network address other than the VM's own loopback is an expected one: the SSH server on its port, the network address client on udp 68, the tunnel connector on udp. `NOT OK` lists the others. If one is your own service on purpose (a container with a published port, for example), add `--expect-listen "<port>,<port>"` to every `--check` cell. |
+| `listening sockets` | Every program that listens on a network address other than the VM's own loopback is an expected one: the SSH server on its port, the network address client on udp 68 (and udp 546 for IPv6), the tunnel connector on udp. `NOT OK` lists the others. If one is your own service on purpose (a container with a published port, for example), add `--expect-listen "<port>,<port>"` to every `--check` cell. |
 | `unattended-upgrades` | The automatic security updates run. |
 | `reboot-required  info: yes/no` | An update is waiting for a reboot. See chapter 07. |
 | `security updates  info: N pending` | Security fixes waiting to be installed. A small number for a day or two is normal: the automatic updates run once a day. A number that stays above 0 for a week means the automatic updates are stuck; see chapter 07. |
@@ -224,7 +224,7 @@ Expect: `sshd reloaded` and `/etc/ssh/sshd_config.d/10-vm-hardening.conf removed
 timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --revert' < scripts/harden.sh
 ```
 
-Expect: the rows `guard jump and chain removed`, `unit removed`, `rule script removed`, `ipv6 input removed`, `rules.v6 restored`, `services restored`, `kernel settings restored`. The services and kernel settings come back exactly as the folder `/root/harden-vm-before-.../` recorded them before the first `--apply`. That folder stays on the VM.
+Expect: the rows `guard jump and chain removed`, `unit removed`, `rule script removed`, `ipv6 input removed`, `rules.v6 restored`, `services restored`, `kernel settings restored`. The `ipv6 input` row can instead say `info: the rules of --apply are not in INPUT; nothing removed` (nothing to take back), or `FAILED: rules of --apply still in INPUT`; after a `FAILED` row the cell ends with `1 row(s) not ok` and an error. The services (with `/etc/default/apport`, removed if `--apply` created it) and kernel settings come back exactly as the folder `/root/harden-vm-before-.../` recorded them before the first `--apply`. That folder stays on the VM.
 
 Then `vm-harden-check` (Step 1) shows the items `NOT OK` again, as on a fresh VM.
 

@@ -22,7 +22,7 @@ Three scripts, each run from the laptop with your ssh alias. Each one copies its
 |---|---|---|
 | `scripts/dev-shell.sh` | zsh with suggestions and syntax colours, bash completion, fzf (fuzzy search), zoxide (jump to frequent folders) | `config/zshrc` to `~/.zshrc`; `config/bashrc.dev-shell.sh` as a marked block at the end of `~/.bashrc` |
 | `scripts/dev-tmux.sh` | tmux, sesh (a session picker), lazygit (a screen for git), Rust's cargo (only to compile one plugin), the tmux plugin manager and four plugins, the Catppuccin theme | `config/tmux.conf` to `~/.config/tmux/tmux.conf`; `config/sesh.toml` to `~/.config/sesh/sesh.toml` |
-| `scripts/dev-tools.sh` | Neovim with LazyVim, ripgrep, fd, bat, eza, delta, btop, lazydocker, atuin; Claude Code only if you ask for it | `config/vm-edit` to `~/.local/bin/vm-edit` |
+| `scripts/dev-tools.sh` | git, Neovim with LazyVim, ripgrep, fd, bat, eza, delta, btop, lazydocker, atuin; Claude Code only if you ask for it | `config/vm-edit` to `~/.local/bin/vm-edit` |
 
 Everything that is downloaded from the internet, besides Ubuntu packages through apt (the versions are the ones that ran on 2026-12-04; each script's header lists the same):
 
@@ -33,9 +33,9 @@ Everything that is downloaded from the internet, besides Ubuntu packages through
 - LazyVim's starter configuration (`github.com/LazyVim/starter`), and through it about 30 Neovim plugins from GitHub.
 - Only with `--with-claude-code`: Claude Code, an AI coding tool, by its install script `https://claude.ai/install.sh`. Check the install command on the official page before you use the option: https://docs.anthropic.com/en/docs/claude-code/setup
 
-**Your own files are kept.** When a script is about to replace a configuration file you already have on the VM and the two differ, it first keeps your version beside it as `<file>.before-oracle-vm-playbook` and its output row says so. An existing `~/.config/nvim` is never replaced at all.
+**Your own files are kept.** When a script is about to replace a configuration file you already have on the VM and the two differ, it first keeps your version beside it as `<file>.before-oracle-vm-playbook` (a later replacement adds a date to that name) and its output row says so. An existing `~/.config/nvim` is never replaced at all.
 
-**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `FAIL` (a test on the VM did not pass; the reason is on the row); `info` (for your information, not a fault). An `--apply` row can also say `changed`. The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
+**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `FAIL` (a test on the VM did not pass; the reason is on the row); `info` (for your information, not a fault). An `--apply` row can also say `changed`; an `--apply` step that fails ends the run with a `FAIL` row naming the step. The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
 
 ## 1. The shell: zsh inside tmux
 
@@ -65,7 +65,7 @@ bash scripts/dev-shell.sh --check "$VM"
 ```
 
 Expect: every row `ok`, and `login shell ok /bin/bash (kept on purpose)` or `/usr/bin/bash`.
-If not: a `MISSING` row after `--apply` means a step failed; run `--apply` again and read the row it prints. `cannot reach` means ssh failed: if it printed a Cloudflare login link, open it, sign in, run again.
+If not: a `MISSING` row after `--apply` means a step failed; run `--apply` again and read the row it prints. `cannot reach` means ssh failed: if it printed a Cloudflare login link, open it, sign in, run again. `~/.bashrc block FAIL broken markers ...` means a marker line of the block in `~/.bashrc` is missing, doubled or out of order: the script changed nothing; fix those lines by hand, then run `--apply` again. Each later change to `~/.bashrc` keeps a dated copy of the file beside it.
 
 ## 2. tmux: sessions that outlive the connection
 

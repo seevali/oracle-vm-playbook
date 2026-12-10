@@ -57,7 +57,7 @@ timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply ${TZ_NAME:+--tz $TZ_
 Each row now says `ok` (was already so), `changed` (done now) or `FAILED <reason>`. It is safe to run twice: on the second run every row says `ok`.
 
 Expect: no `FAILED` row.
-If not: read the reason on the row. A package lock (another `apt` running, often the first automatic update just after boot) is waited on for up to 5 minutes; if it still fails, wait a few minutes and run the cell again. If the cell is stopped by `timeout`, run it again: the script picks up where it stopped. One refusal is on purpose: if `/swapfile` already exists with another size, the script leaves it alone and says `exists with another size`; take it out with the first Undo line below, then run the cell again.
+If not: read the reason on the row. A package lock (another `apt` running, often the first automatic update just after boot) is waited on for up to 5 minutes; if it still fails, wait a few minutes and run the cell again. If the cell is stopped by `timeout`, run it again: the script picks up where it stopped. Its first row, `interrupted package run`, finishes a package run that was cut off before it does anything else. One refusal is on purpose: if `/swapfile` already exists with another size, the script leaves it alone and says `exists with another size`; take it out with the first Undo line below, then run the cell again.
 
 ## Step 4. Verify: check again
 
@@ -155,9 +155,9 @@ sudo swapoff /swapfile && sudo sed -i '\|^/swapfile |d' /etc/fstab && sudo rm -f
 sudo timedatectl set-timezone <the zone that the first check showed>
 ```
 
-The first line removes the swap file, its line in `/etc/fstab` and the swappiness setting. The second sets the time zone back; the zone the VM had before is the one Step 2 printed on the row `time zone ...` (`MISSING is <zone>`).
+The first line removes the swap file, its line in `/etc/fstab` and the swappiness setting. The second sets the time zone back; the zone the VM had before is the one Step 2 printed on the row `time zone ...` (`MISSING is <zone>`). If the script replaced a different `/etc/apt/apt.conf.d/20auto-upgrades`, your earlier file is kept beside it as `20auto-upgrades.bak`.
 
-Docker has no undo in this script. If you installed it and want it gone: first take back chapter 05 with its cell `vm-harden-revert` (chapter 05, Undo). That `--revert` takes back everything chapter 05's `--apply` added, not only the Docker guard: also the IPv6 rules, the disabled services and the kernel settings. It leaves the SSH daemon item alone. Then follow "Uninstall Docker Engine" on https://docs.docker.com/engine/install/ubuntu/ (general knowledge, not run for this playbook), then remove `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.asc` so `apt` stops trusting Docker's key. Once Docker is gone, run chapter 05's Steps 1 to 3 again (check, apply, check), so the rest of chapter 05 is back; without Docker, its Docker items are skipped.
+Docker has no undo in this script. If you installed it and want it gone: first take back chapter 05 with its cell `vm-harden-revert` (chapter 05, Undo). That `--revert` takes back everything chapter 05's `--apply` added, not only the Docker guard: also the IPv6 rules, the disabled services (and `/etc/default/apport`, which it removes if `--apply` created it) and the kernel settings. It leaves the SSH daemon item alone. Then follow "Uninstall Docker Engine" on https://docs.docker.com/engine/install/ubuntu/ (general knowledge, not run for this playbook), then remove `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.asc` so `apt` stops trusting Docker's key. Once Docker is gone, run chapter 05's Steps 1 to 3 again (check, apply, check), so the rest of chapter 05 is back; without Docker, its Docker items are skipped.
 
 If you are giving up the whole VM, none of this is needed: deleting the VM (chapter 07, "Undo everything") removes it all.
 
