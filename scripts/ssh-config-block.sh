@@ -14,7 +14,8 @@
 #   ...the text you gave it...
 #   # <<< oracle-vm-playbook <block-name> <<<
 # A new block goes at the end of the file. A block that is already there is replaced where it stands.
-# Block names used by the playbook: "direct" (the <VM>-direct entry) and "main" (the <VM> entry).
+# Block names used by the playbook: "direct" (the <VM>-direct entry), "main" (the <VM> entry) and
+#   "sessions" (the session entries of chapter 06).
 #
 # What it does besides that:
 #   - creates the file (and the folder ~/.ssh) with access for you only (mode 600, folder 700) if it is missing;
@@ -111,7 +112,7 @@ if [ -f "$CONFIG" ]; then
     row "ssh config backup" changed "copy of the file before this change: $BACKUP"
   fi
   # Write through the existing file, so its permissions (and a symbolic link, if it is one) stay as they are.
-  cat "$newfile" > "$CONFIG"
+  cat "$newfile" > "$CONFIG" || { row "$label" FAIL "could not write $CONFIG; nothing changed"; exit 1; }
 else
   dir="$(dirname "$CONFIG")"
   if [ ! -d "$dir" ]; then mkdir -p "$dir"; chmod 700 "$dir"; fi

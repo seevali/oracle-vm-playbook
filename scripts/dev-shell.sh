@@ -10,7 +10,8 @@
 #   - /etc/dpkg/dpkg.cfg.d/fzf-zsh: Ubuntu Minimal leaves out /usr/share/doc, where fzf keeps its zsh key bindings;
 #     this one-line file lets them in, and fzf is reinstalled once so they appear
 #   - ~/.zshrc from config/zshrc
-#   - a marked block at the end of ~/.bashrc from config/bashrc.dev-shell.sh (replaced on every run)
+#   - a marked block at the end of ~/.bashrc from config/bashrc.dev-shell.sh (replaced on every run; when its
+#     start or end marker line is missing, doubled or out of order, nothing is changed and the row says FAIL)
 #   A file you already have that differs is not lost: the previous version is kept beside it as
 #   <file>.before-oracle-vm-playbook (a later replacement gets a date stamp added), and the row says so.
 #
@@ -31,6 +32,7 @@ CFG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/config"
 T=300
 fail=0
 row() { printf '%-26s %-8s %s\n' "$1" "$2" "${3:-}"; case "$2" in ok|info|changed) ;; *) fail=1 ;; esac; return 0; }
+stop() { row "$1" FAIL "${2:-failed on the VM; the lines above say why}"; exit 1; }
 # vm CODE [ARGS...]: run a bash snippet on the VM, ARGS become $1.. there. vm_in: the same, with this script's stdin.
 q() { local c; c="bash -c $(printf '%q' "$1") vm"; shift; [ $# -gt 0 ] && c="$c$(printf ' %q' "$@")"; printf '%s' "$c"; }
 vm()    { local c; c="$(q "$@")"; timeout "$T" ssh -n -o BatchMode=yes "$HOST" "$c"; }
@@ -62,6 +64,7 @@ check_rows() {
   case "$s" in */bash) row "login shell" ok "$s (kept on purpose)" ;; *) row "login shell" info "$s; the playbook's ssh commands expect bash, see chapter 06" ;; esac
 }
 
+command -v timeout >/dev/null || { echo "timeout is not installed on this laptop; this script needs it for every ssh call (see chapter 00, the tool check)"; exit 2; }
 vm true || { echo "cannot reach '$HOST' over ssh (if it printed a Cloudflare login URL: open it, sign in, run again)"; exit 2; }
 
 if [ "$MODE" = --check ]; then
@@ -80,27 +83,34 @@ put() { vm_in 'set -e; f="$HOME/$1"; t="$(mktemp)"; cat > "$t"
 
 m="$(missing_pkgs)"
 if [ -n "$m" ]; then
-  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}"
+  vm 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq update >/dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install "$@" >/dev/null' "${PKGS[@]}" || stop "packages" "apt-get failed on the VM"
   row "packages" changed "installed: $m"
 else row "packages" ok "already installed"; fi
 
 if [ "$(fzf_state)" = present ]; then row "fzf zsh key bindings" ok "already present"
 else
   vm 'set -e; echo "path-include=/usr/share/doc/fzf/*" | sudo tee /etc/dpkg/dpkg.cfg.d/fzf-zsh >/dev/null
-      sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --reinstall fzf >/dev/null'
+      sudo DEBIAN_FRONTEND=noninteractive apt-get -y -qq install --reinstall fzf >/dev/null' || stop "fzf zsh key bindings"
   row "fzf zsh key bindings" changed "wrote /etc/dpkg/dpkg.cfg.d/fzf-zsh, reinstalled fzf"
 fi
 
-vm 'mkdir -p ~/.cache/zsh'
-r="$(put "$CFG/zshrc" .zshrc 644)"
+vm 'mkdir -p ~/.cache/zsh' || stop "~/.zshrc" "could not create ~/.cache/zsh"
+r="$(put "$CFG/zshrc" .zshrc 644)" || stop "~/.zshrc" "could not write it"
 [ "$r" = same ] && row "~/.zshrc" ok "already the same" || row "~/.zshrc" changed "$r"
 
 if [ "$(block_state)" = same ]; then row "~/.bashrc block" ok "already the same"
 else
-  vm_in 'set -e; touch ~/.bashrc; [ -e ~/.bashrc.before-oracle-vm-playbook ] || cp -p ~/.bashrc ~/.bashrc.before-oracle-vm-playbook
-    sed -i "/^# >>> oracle-vm-playbook dev-shell >>>/,/^# <<< oracle-vm-playbook dev-shell <<</d" ~/.bashrc
-    cat >> ~/.bashrc' < "$CFG/bashrc.dev-shell.sh"
-  row "~/.bashrc block" changed "block written at the end; copy of the file before the first change: ~/.bashrc.before-oracle-vm-playbook"
+  # The old block is removed only when exactly one start and one end marker are there, in that order.
+  r="$(vm_in 'set -e; touch ~/.bashrc; st="^# >>> oracle-vm-playbook dev-shell >>>"; en="^# <<< oracle-vm-playbook dev-shell <<<"
+    ns="$(grep -c "$st" ~/.bashrc || true)"; ne="$(grep -c "$en" ~/.bashrc || true)"
+    s="$(grep -n "$st" ~/.bashrc | cut -d: -f1 | tr "\n" " ")"; e="$(grep -n "$en" ~/.bashrc | cut -d: -f1 | tr "\n" " ")"; s="${s% }"; e="${e% }"
+    if [ "$ns$ne" != 00 ] && { [ "$ns$ne" != 11 ] || [ "$s" -ge "$e" ]; }; then
+      echo "broken markers in ~/.bashrc (start line(s): ${s:-none}; end line(s): ${e:-none}); fix them by hand, nothing changed"; exit 3; fi
+    b=~/.bashrc.before-oracle-vm-playbook; [ -e "$b" ] && b="$b.$(date +%Y%m%d-%H%M%S)"; cp -p ~/.bashrc "$b"
+    [ "$ns" = 0 ] || sed -i "${s},${e}d" ~/.bashrc
+    cat >> ~/.bashrc; echo "${b#"$HOME"/}"' < "$CFG/bashrc.dev-shell.sh")" \
+    || { row "~/.bashrc block" FAIL "${r:-could not write ~/.bashrc}"; exit 1; }
+  row "~/.bashrc block" changed "block written at the end; copy of the file before this change: ~/$r"
 fi
 
 # Load test: an interactive zsh must load the plugins. Runs here, not in --check, because loading ~/.zshrc writes caches.
