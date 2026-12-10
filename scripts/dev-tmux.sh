@@ -88,6 +88,7 @@ check_rows() {
   [ "$(thumbs_has)" = yes ] && row "tmux-thumbs built" ok || row "tmux-thumbs built" MISSING
 }
 
+command -v timeout >/dev/null || { echo "timeout is not installed on this laptop; this script needs it for every ssh call (see chapter 00, the tool check)"; exit 2; }
 vm true || { echo "cannot reach '$HOST' over ssh (if it printed a Cloudflare login URL: open it, sign in, run again)"; exit 2; }
 
 if [ "$MODE" = --check ]; then
