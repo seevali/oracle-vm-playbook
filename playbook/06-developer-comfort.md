@@ -31,7 +31,7 @@ Everything that is downloaded from the internet, besides Ubuntu packages through
 - tmux plugins, cloned from GitHub: `tmux-plugins/tpm`, `catppuccin/tmux` (tag v2.3.2), `omerxx/tmux-floax`, `fcsonline/tmux-thumbs`, `tmux-plugins/tmux-resurrect`, `tmux-plugins/tmux-continuum`.
 - Neovim 0.12.7, lazydocker 0.25.2 and atuin 18.26.0, from their GitHub release pages (`github.com/neovim/neovim/releases`, `github.com/jesseduffield/lazydocker/releases`, `github.com/atuinsh/atuin/releases`). Ubuntu's own Neovim is too old for LazyVim.
 - LazyVim's starter configuration (`github.com/LazyVim/starter`), and through it about 30 Neovim plugins from GitHub.
-- Only with `--with-claude-code`: Claude Code, an AI coding tool, by its install script `https://claude.ai/install.sh`. Check the install command on the official page before you use the option: https://docs.anthropic.com/en/docs/claude-code/setup
+- Only with `--with-claude-code`: Claude Code, an AI coding tool, by its install script `https://claude.ai/install.sh`. Check the install command on the official page before you use the option: https://code.claude.com/docs/en/setup
 
 **Your own files are kept.** When a script is about to replace a configuration file you already have on the VM and the two differ, it first keeps your version beside it as `<file>.before-oracle-vm-playbook` (a later replacement adds a date to that name) and its output row says so. An existing `~/.config/nvim` is never replaced at all.
 
@@ -193,7 +193,7 @@ Host myvm.*
 ssh -G "$VM.main" | grep -E '^(hostname|user|proxycommand|remotecommand) '
 ```
 
-Expect: `hostname` is your `TUNNEL_HOSTNAME`, `user` your `VM_USER`, and a `remotecommand` line that ends in `-c ~`.
+Expect: `hostname` is your `TUNNEL_HOSTNAME`, `user` your `VM_USER`, and a `remotecommand` line that ends in `-c ~`. A line `Pseudo-terminal will not be allocated because stdin is not a terminal.` may come first; it comes from the entry's `RequestTTY yes` and means nothing here.
 If not: no `remotecommand` line means the block is missing or an earlier entry in `~/.ssh/config` matches `myvm.*` first; look at the file around the `oracle-vm-playbook sessions` markers.
 
 **Verify:** the tools answer on the VM (needs no terminal).
@@ -255,7 +255,7 @@ git config --global --unset delta.navigate; git config --global --unset merge.co
 sudo apt-get remove ripgrep fd-find bat eza git-delta btop
 ```
 
-atuin keeps its history database under `~/.atuin` or `~/.local/share/atuin`; remove it if you no longer want it. Claude Code, if you installed it: follow the uninstall section of https://docs.anthropic.com/en/docs/claude-code/setup (not walked through here).
+atuin keeps its history database under `~/.atuin` or `~/.local/share/atuin`; remove it if you no longer want it. Claude Code, if you installed it: follow the uninstall section of https://code.claude.com/docs/en/setup (not walked through here).
 
 ## Next
 
