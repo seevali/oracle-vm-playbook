@@ -17,7 +17,7 @@ A few words first. **OCI** (Oracle Cloud Infrastructure) is the name of Oracle's
 ## 1. Console step: create the account
 
 1. Open https://www.oracle.com/cloud/free/ and choose to start for free. Give your name, e-mail address and country, confirm the e-mail, then give an address and the payment card for the identity check.
-2. **Home region.** The form asks for a home region: the data centre where your account lives and where free ARM VMs can run. **It cannot be changed later.** Pick one close to you. Free ARM capacity differs from region to region and from week to week; a busy region can refuse new free ARM VMs for a while (see step 6). Check the list of regions and what each offers on https://docs.oracle.com/iaas/Content/General/Concepts/regions.htm.
+2. **Home region.** The form asks for a home region: the data centre where your account lives and where free ARM VMs can run. **It cannot be changed later.** Pick one close to you. Free ARM capacity differs from region to region and from week to week; a busy region can refuse new free ARM VMs for a while (see step 5). Check the list of regions and what each offers on https://docs.oracle.com/iaas/Content/General/Concepts/regions.htm.
 3. Wait for the mail that says the account is ready (from minutes to a few hours), then sign in at https://cloud.oracle.com with the account name ("cloud account name" or "tenancy") you chose.
 4. Turn on two-factor sign-in if the console offers it at first sign-in. Your account can create things that cost money; a password alone is weak protection for that.
 
@@ -38,7 +38,7 @@ else
 fi
 ```
 
-`ssh-keygen` asks for a **passphrase**, a password that protects the private key file. A passphrase is safer. If you set one, load the key into the SSH agent (a small program that holds unlocked keys) before running cells that reach the VM, because those cells run SSH in a mode that cannot ask questions: `ssh-add "$SSH_KEY"` after `. ./my.env`. On WSL and some Linux systems no agent is running; start one in that terminal with `eval "$(ssh-agent -s)"` first. If you leave the passphrase empty, anyone who gets a copy of the file can log in to your VM.
+`ssh-keygen` asks for a **passphrase**, a password that protects the private key file. A passphrase is safer. If you set one, load the key into the SSH agent (a small program that holds unlocked keys) before running cells that reach the VM, because those cells run SSH in a mode that cannot ask questions: `ssh-add "$SSH_KEY"` after `. ./my.env`. On WSL and some Linux systems no agent is running; start one in that terminal with `eval "$(ssh-agent -s)"` first. An agent started this way is known only to that terminal: Runme cells and other terminals do not see it, and their ssh fails with `Permission denied (publickey)`. Then run the cells by pasting them into that same terminal (the way without Runme). Starting the agent from your shell profile before VS Code opens may let Runme cells see it; that was not walked through for this playbook. If you leave the passphrase empty, anyone who gets a copy of the file can log in to your VM.
 
 ## 3. Cell: show the public key
 
@@ -72,15 +72,15 @@ You can also let the instance form in step 5 create a new VCN for you; then chec
 4. **Image:** choose **Change image → Ubuntu**, then **Canonical Ubuntu 24.04 Minimal** for **aarch64** (ARM). Its full name looks like `Canonical-Ubuntu-24.04-Minimal-aarch64-<date>`. "Minimal" is Ubuntu with fewer packages pre-installed; chapter 03 adds what is needed. aarch64 is required: the free shape has ARM processors.
 5. **Shape:** choose **Change shape → Ampere → `VM.Standard.A1.Flex`** (look for the label "Always Free-eligible"). Set **OCPUs** and **memory**. The free allowance is 4 OCPU and 24 GB of memory in total, running all month; 4 OCPU / 24 GB uses all of it for this one VM. A smaller size such as 2 OCPU / 12 GB works too and leaves room; the size can be changed later (instance → Edit → shape), which restarts the VM.
 6. **Networking:** select the VCN from step 4 and its **public** subnet. Make sure **Assign a public IPv4 address** is on.
-7. **Add SSH keys:** choose to paste a public key, and paste the line from step 3. Do not let the console generate a key for you: the playbook uses the key you just made. If the form refuses an `ssh-ed25519` key, make an RSA key instead (`ssh-keygen -t rsa -b 4096 -f "$SSH_KEY"` after deleting the ed25519 pair) and paste that; check the accepted key types on https://docs.oracle.com/iaas/Content/Compute/Tasks/managingkeypairs.htm.
+7. **Add SSH keys:** choose to paste a public key, and paste the line from step 3. Do not let the console generate a key for you: the playbook uses the key you just made. If the form refuses an `ssh-ed25519` key, make an RSA key instead (after `. ./my.env`: `rm "$SSH_KEY" "$SSH_KEY.pub"` deletes the ed25519 pair, then `ssh-keygen -t rsa -b 4096 -f "$SSH_KEY"`) and paste that; check the accepted key types on https://docs.oracle.com/iaas/Content/Compute/Tasks/managingkeypairs.htm.
 8. **Boot volume:** the disk the VM starts from. Choose **Specify a custom boot volume size** and give it, for example, 100 GB. The free allowance has 200 GB of block storage in total, and every boot volume and every extra disk counts against it, so 100 GB leaves room for 100 GB more. The default size is smaller (around 50 GB); that is fine too if you need less.
 9. Create. After a minute or two the state turns **Running**.
 
-**If the launch fails with "Out of capacity"** (or "out of host capacity"): the region has no free ARM machines to hand out at that moment. Try another availability domain, try again later, or try a smaller size. Many people find that moving the account to the paid plan, **Pay As You Go**, ends these failures; that is general knowledge, not something Oracle promises, check it on https://www.oracle.com/cloud/free/faq/. A Pay As You Go account keeps the same free allowance; what changes is that anything above it is billed to your card, which is why chapter 02 sets up a guard right after this chapter. One more reason recorded on a working VM of this kind: "Oracle reclaims idle Always Free instances only on Always Free accounts; on PAYG that rule does not apply, but anything above the free limits is billed." If you upgrade, do chapter 02 before you create anything else. The upgrade is under **Billing & Cost Management → Upgrade and Manage Payment** (general knowledge, check the path on https://docs.oracle.com/iaas/Content/Billing/Tasks/changingpaymentmethod.htm).
+**If the launch fails with "Out of capacity"** (or "out of host capacity"): the region has no free ARM machines to hand out at that moment. Try another availability domain, try again later, or try a smaller size. Many people find that moving the account to the paid plan, **Pay As You Go**, ends these failures; that is general knowledge, not something Oracle promises, check it on https://www.oracle.com/cloud/free/faq/. A Pay As You Go account keeps the same free allowance; what changes is that anything above it is billed to your card, which is why chapter 02 sets up a guard right after this chapter. A second reason, not checked against Oracle's pages (check it on the same page): Oracle may reclaim idle instances on Always Free accounts, while on Pay As You Go that rule does not apply, but anything above the free limits is billed. If you upgrade, do chapter 02 before you create anything else; it needs no VM. Then come back to this step and create the instance. The upgrade is under **Billing & Cost Management → Upgrade and Manage Payment** (general knowledge, check the path on https://docs.oracle.com/iaas/Content/Billing/Tasks/changingpaymentmethod.htm).
 
 The console paths and the names of the fields in this step were written from general knowledge; check them on https://docs.oracle.com/iaas/Content/Compute/Tasks/launchinginstance.htm.
 
-## 6. Put the address into `my.env`
+## 6. Edit: put the address into `my.env`
 
 Open the instance's page in the console. Under **Instance access** (or **Primary VNIC**) you find the **Public IP address**, four numbers such as `203.0.113.10`. Open `my.env` and replace the example value of `VM_PUBLIC_IP` with it.
 
@@ -139,13 +139,13 @@ Mem:              23           0          22           0           0          23
 
 **If not:**
 
-- `Permission denied (publickey)`: **wrong key** or **wrong user**. The key pasted in step 5 must be the `.pub` of the file in `SSH_KEY` (compare `cat "$SSH_KEY.pub"` with the key on the instance's page). `VM_USER` must be `ubuntu` for Ubuntu images. If you set a passphrase, load the key first (`ssh-add "$SSH_KEY"`, step 2).
+- `Permission denied (publickey)`: **wrong key** or **wrong user**. The key pasted in step 5 must be the `.pub` of the file in `SSH_KEY` (compare `cat "$SSH_KEY.pub"` with the key on the instance's page). `VM_USER` must be `ubuntu` for Ubuntu images. If you set a passphrase, load the key first (`ssh-add "$SSH_KEY"`) in an agent the cells can see (step 2).
 - `Connection timed out` or the cell stops after 60 seconds with no output: **port 22 not reachable**. Check that the instance is Running, that it has a public address, that its subnet is the public one, and that the subnet's security list has the rule for TCP port 22.
 - `Connection refused`: the VM is still starting. Wait two minutes and run the cell again.
 - `Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED`: the address was used before by another machine you connected to. Remove the old entry with `ssh-keygen -R <the address>` and run the cell again.
 - It worked yesterday and now times out: **the address changed** (the instance was stopped and started). Read the new one from the console, put it into `my.env`, run step 7 again.
 - `timeout: command not found`: see chapter 00, step 1.
-- Something in your own `~/.ssh/config` above the playbook's entries (for example a `Host *` section with another `User` or `IdentityFile`) wins over them, because SSH takes the first value it finds. `ssh -G "$VM" | grep -E '^(hostname|user|identityfile) '` shows what SSH will really use.
+- Something in your own `~/.ssh/config` above the playbook's entries (for example a `Host *` section with another `User` or `IdentityFile`) wins over them, because SSH takes the first value it finds. After `. ./my.env`, `ssh -G "$VM" | grep -E '^(hostname|user|identityfile) '` shows what SSH will really use.
 
 ## Undo
 

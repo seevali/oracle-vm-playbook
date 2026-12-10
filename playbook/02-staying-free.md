@@ -5,9 +5,9 @@ shell: bash
 
 # 02 Staying free
 
-Checked on: 2026-12-10. The free allowance, the seven quota statements, the console path to quota policies and Oracle's refusal message are as recorded on a working Pay As You Go account between 2026-12-03 and 2026-12-09. The budget and alert, and the way to test the guard, were written from general knowledge and not walked through; each such place says "check this". Not yet walked through by a newcomer.
+Checked on: 2026-12-10. The free allowance, the seven quota statements, the console path to quota policies and Oracle's refusal message are as recorded on a working Pay As You Go account between 2026-12-03 and 2026-12-09. The budget and alert were written from general knowledge and not walked through; each such place says "check this". Not yet walked through by a newcomer.
 
-- **You need:** chapter 01 done: an Oracle account and your VM.
+- **You need:** an Oracle account (chapter 01, step 1). The VM may exist already or come after this chapter.
 - **You get:** a quota policy that makes Oracle refuse any VM or disk above the free allowance, and a budget that mails you if money is spent anyway.
 - **Time:** 15 minutes.
 - **Where:** the Oracle web console.
@@ -53,11 +53,13 @@ What each line does:
 - The four `set` lines then allow the ARM shape (A1) again, up to 4 OCPU and 24 GB of memory in total: the free allowance. Oracle counts A1 in two ways, per availability domain (`standard-a1-core-count`, `standard-a1-memory-count`) and per region (the two `-regional-count` lines), and the guard caps both. (That reading of the two counters is general knowledge; check it on https://docs.oracle.com/iaas/Content/Quotas/Concepts/resourcequotas.htm.)
 - The last line caps all block storage (boot volumes and extra disks) at 200 GB.
 
-Your VM from chapter 01 fits under these numbers, so it keeps running. Do not raise any of them: above them, usage is billed.
+A VM made as in chapter 01 fits under these numbers, so it keeps running, or can still be created if you have none yet. Do not raise any of them: above them, usage is billed.
 
 The `zero` lines also block the small AMD shapes that Oracle offers on the free allowance as well. That is on purpose: the guard allows exactly one kind of VM. If you want the AMD ones too, you have to add `set` lines for them yourself; check their names and limits on the pages above.
 
-## 2. Verify: see that the guard works
+## 2. Console step: read the guard back
+
+Open **Governance & Administration → Tenancy Management → Quota policies** again, in the root compartment, and open `free-allowance-guard`. Check that its statements are the seven lines of step 1, exactly as written there.
 
 On a working account the guard did its job: its VM could only be resized above the old ceiling after the quota policy had been raised. Oracle answers a launch or a resize above the ceiling with
 
@@ -65,13 +67,7 @@ On a working account the guard did its job: its VM could only be resized above t
 API Error: the following compartment quotas were exceeded
 ```
 
-followed by the name of the quota. To see it yourself without spending anything, start something the guard must refuse and stop at the error:
-
-1. Open **Compute → Instances → Create instance**, keep the Ubuntu image, choose a shape that is not A1 (for example a small AMD or Intel shape under **Change shape**), and choose **Create**.
-2. **Expect:** the form shows the error above and no instance is created.
-3. **If not:** the instance was created, so the guard is not working. **Terminate it at once** (its page → **Terminate**, with the boot volume), then open the quota policy, check that it is in the root compartment and that all seven lines are there exactly as above. A few minutes of a small VM cost a few cents at most.
-
-This test was written from general knowledge, not walked through; check how quotas are enforced on https://docs.oracle.com/iaas/Content/Quotas/Concepts/resourcequotas.htm.
+followed by the name of the quota.
 
 ## 3. Console step: a budget with an alert e-mail
 

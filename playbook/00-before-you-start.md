@@ -28,19 +28,20 @@ Until chapter 04 is done, the laptop reaches the VM directly on its public addre
 - **An Oracle Cloud account.** Chapter 01 creates it. Oracle asks for a payment card to confirm who you are, even for the free allowance. Oracle says it may place a small temporary charge on the card for this check and does not bill a free account; check this on Oracle's page for the free tier, https://www.oracle.com/cloud/free/faq/. Chapter 01 explains why you may still move the account to the paid plan ("Pay As You Go"), and chapter 02 sets up the guard that keeps the bill at zero.
 - **A domain on Cloudflare.** A domain name you own (for example `example.com`), with its DNS handled by a Cloudflare account (the free Cloudflare plan is enough for this playbook). Chapter 04 creates a name under it, such as `ssh.example.com`, for SSH. If you do not have a domain yet, you can buy one at Cloudflare or move one there; check the steps on https://developers.cloudflare.com/dns/zone-setups/full-setup/.
 - **An e-mail address** you can read on your phone or laptop. Oracle sends account mail to it, and Cloudflare sends a one-time code to it each time you log in through the tunnel.
-- **About two hours**, most of it waiting for Oracle's account check and for the VM to start. You can stop after any chapter and come back later.
+- **Three to three and a half hours** for chapters 00 to 05, plus the wait for Oracle's account check. You can stop after any chapter and come back later.
 - **A terminal.** Either VS Code with the extension Runme (`stateful.runme`), which turns each command block of these chapters into a cell with a Run button, or any terminal where you copy the commands by hand.
 - **On Windows: WSL 2** (the Windows Subsystem for Linux, which runs a real Ubuntu inside Windows). Every command in this playbook runs inside WSL, not in PowerShell. Keep the repository in the Linux file system (for example `~/oracle-vm-playbook`, not under `/mnt/c/`), and open it in VS Code from the WSL terminal with `code .`. How to install WSL: check this on https://learn.microsoft.com/windows/wsl/install.
 
 ## How the chapters work
 
-Each chapter is a list of numbered steps. A step is one of three kinds:
+Each chapter is a list of numbered steps. A step is one of four kinds:
 
 - **Console step:** something you click in a web console (Oracle's or Cloudflare's). Menus move from time to time, so each one says what you are looking for, not only where it was.
 - **Cell:** a block of commands you run. With Runme you press its Run button; without Runme you copy the block into a terminal that is in the repository's folder (`cd` into it first). Every cell runs from the repository's top folder and starts by reading your values with `. ./my.env`.
 - **Verify:** a cell that changes nothing and proves that the step before it worked. Under it, **Expect** says what you should see and **If not** says what usually went wrong.
+- **Edit:** a value you change by hand in `my.env`, in your editor.
 
-The name of each cell starts with `laptop-` or `vm-`. That is where the command takes effect. A `vm-` cell still starts on your laptop and reaches the VM over SSH. Where a script does the work, you run it three times in a row: first `--check` (looks, changes nothing), then `--apply` (makes the change; safe to run twice), then `--check` again to see that every row is now `ok`.
+The name of each cell starts with `laptop-` or `vm-`. That is where the command takes effect. A `vm-` cell still starts on your laptop and reaches the VM over SSH. Where a script does the work, you run it three times in a row: first `--check` (looks, changes nothing), then `--apply` (makes the change; safe to run twice), then `--check` again to see that every row is now `ok` or `info` (`info` rows only show something and never count as a failure).
 
 Each chapter ends with **Undo** (how to take back what it did) and **Next**.
 
@@ -83,7 +84,7 @@ fi
 git check-ignore -q my.env && echo "my.env is ignored by git: ok" || echo "WARNING: my.env is NOT ignored by git; do not commit it"
 ```
 
-## 3. Fill in `my.env`
+## 3. Edit: fill in `my.env`
 
 Open `my.env` in your editor (in VS Code, it is in the top folder of the repository). Each line is `NAME=value` with a comment after `#`. Do not put spaces around `=`. Change only the value.
 
@@ -93,7 +94,7 @@ Values you can set now:
 |---|---|---|
 | `VM` | the short name you will type after `ssh`, for example `myvm` | yes, if you like it |
 | `VM_USER` | the login user of Oracle's Ubuntu image | yes, `ubuntu` |
-| `SSH_KEY` | where your SSH key for this VM will live; chapter 01 creates it there | yes, `~/.ssh/oracle-vm` |
+| `SSH_KEY` | where your SSH key for this VM will live; chapter 01 creates it there; the path must not contain a space | yes, `~/.ssh/oracle-vm` |
 | `TZ_NAME` | your time zone, such as `Europe/Berlin` or `America/New_York` (the list: `timedatectl list-timezones` on Linux) | `Etc/UTC` is fine if you prefer UTC |
 | `TUNNEL_HOSTNAME` | a name under your Cloudflare domain for SSH, such as `ssh.example.com` with your domain in place of `example.com`; it must not exist yet | no |
 | `ACCESS_EMAIL` | the e-mail address that may log in through Cloudflare (yours) | no |

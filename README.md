@@ -28,7 +28,7 @@ Follow them in order. Each one starts with what you need and what you get, and e
 | [06 Developer comfort](playbook/06-developer-comfort.md) | optional: zsh, tmux, Neovim, short SSH names |
 | [07 Upkeep](playbook/07-upkeep.md) | monthly checks, how to undo each step, common faults |
 
-Plan on about two hours for chapters 00 to 05, most of it waiting for Oracle.
+Plan on three to three and a half hours for chapters 00 to 05, plus the wait for Oracle's account check.
 
 ## How to use it
 
