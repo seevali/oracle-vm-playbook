@@ -1,0 +1,7 @@
+# the reader's own values (no secrets, but personal)
+my.env
+# Runme session outputs, if the reader switches auto-save on
+.runme/
+*.session.md
+**/*-[0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]*.md.out
+.DS_Store
