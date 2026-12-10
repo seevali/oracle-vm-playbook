@@ -24,17 +24,21 @@
 #     to 169.254.0.0/16 except the name server (Oracle's resolver lives in the same range, port 53), so name resolution keeps
 #     working. Because nothing saves our chain across a boot, a system unit (vm-guard.service) re-applies it each time Docker
 #     starts or restarts; the rule code lives once, in the helper /usr/local/sbin/vm-guard-rules.sh, used by this script
-#     and by the unit. Without Docker, items 1 and 2 print one info row and are skipped.
-#  3. The same inbound policy for IPv6 as Oracle's image has for IPv4: replies, ICMPv6, loopback and ssh (tcp 22) are
-#     accepted, everything else is refused with an explicit REJECT rule (the chain policy stays ACCEPT, so a flush can never
+#     and by the unit. If Docker starts at boot before the VM has a default route, the helper stops ("no default route")
+#     and the guard is missing until Docker starts again or --apply runs; only --check shows it. Without Docker, items 1
+#     and 2 print one info row and are skipped.
+#  3. The same inbound policy for IPv6 as Oracle's image has for IPv4: replies, ICMPv6, loopback, ssh (tcp 22) and
+#     DHCPv6 replies (from fe80::/10, udp 547 to 546; they are not replies for connection tracking) are accepted,
+#     everything else is refused with an explicit REJECT rule (the chain policy stays ACCEPT, so a flush can never
 #     lock anyone out). A VM without a public IPv6 address loses nothing; the day one appears, the gap is already closed.
 #     It is written to /etc/iptables/rules.v6 so netfilter-persistent restores it at boot.
+#     This item has never been run on a VM with an IPv6 address.
 #  4. SSH daemon (own file /etc/ssh/sshd_config.d/10-vm-hardening.conf; the name sorts before the cloud image's 60-... file
 #     because sshd keeps the FIRST value it reads): no root login, only the users of --ssh-users, no X11 forwarding, 30
 #     seconds to log in. Not set on purpose: MaxAuthTries (a client offering several keys would be refused), TCP and agent
 #     forwarding (you may want to reach a web page on the VM through a forward, or develop on the VM), the listen address.
-#     The change is made with a way back armed first: transient timer vm-sshd-wayback removes the file and reloads sshd
-#     after 180 s unless --confirm-ssh stops it.
+#     The way back is armed before the file is put in place: transient timer vm-sshd-wayback removes the file and
+#     reloads sshd after 180 s unless --confirm-ssh stops it.
 #  5. Services nothing on a cloud VM uses are disabled: rpcbind (service and socket, port 111; for NFS), ModemManager (for
 #     mobile modems; both masked), and every enabled apport unit plus enabled=0 in /etc/default/apport (crash reports can
 #     carry the memory of a process that holds secrets). The state before is recorded in the before-folder
@@ -43,7 +47,8 @@
 #     redirects, no accepting of IPv6 redirects, no core dumps of privileged programs. net.ipv4.ip_forward is not touched
 #     (Docker needs it).
 #  7. Drift rows, shown by --check and never changing anything: password login off, every non-loopback listening socket is
-#     expected (sshd on its port, the DHCP client on udp 68, cloudflared on udp, and the ports of --expect-listen),
+#     expected (sshd on its port, the DHCP client on udp 68 and the DHCPv6 client on udp 546, cloudflared on udp, and
+#     the ports of --expect-listen),
 #     unattended-upgrades runs; two information rows (reboot pending, pending security updates) that never fail the check.
 # Files are compared without their comment lines (and a unit's Description line), so wording never fails a check.
 # Never restarts Docker, never reboots, never restarts sshd (reload only), never runs netfilter-persistent save, never touches
@@ -158,6 +163,7 @@ V6_WANT=$(cat <<'V6_EOF'
 -A INPUT -p ipv6-icmp -j ACCEPT
 -A INPUT -i lo -j ACCEPT
 -A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -j ACCEPT
+-A INPUT -s fe80::/10 -p udp -m udp --sport 547 --dport 546 -j ACCEPT
 -A INPUT -j REJECT --reject-with icmp6-adm-prohibited
 V6_EOF
 )
@@ -240,7 +246,7 @@ app_enabled() { sudo -n systemctl enable "$UNIT_NAME"; }
 chk_v6() {
   local have
   have=$(sudo -n ip6tables -S INPUT | grep -v '^-P ')
-  [ "$have" = "$V6_WANT" ] || { echo "ip6tables INPUT is not the five wanted rules"; return 1; }
+  [ "$have" = "$V6_WANT" ] || { echo "ip6tables INPUT is not the six wanted rules"; return 1; }
 }
 app_v6() {
   local have
@@ -291,15 +297,15 @@ if [ "$MODE" = apply-ssh ]; then
   if [ "$(sudo -n cat "$SSH_CONF" 2>/dev/null || true)" = "$SSH_TEXT" ]; then
     echo "$SSH_CONF already in place; nothing to do"; ssh_show; exit 0
   fi
-  # (b) write to a name sshd ignores, move into place, test the configuration; on failure remove it and stop
+  # (b) arm the way back BEFORE the file is put in place
+  sudo -n systemd-run --on-active=180 --unit="$WAYBACK" /bin/sh -c "rm -f $SSH_CONF; systemctl reload ssh || true" >/dev/null 2>&1 || {
+    echo "could not arm the way back; nothing changed" >&2; exit 1; }
+  wayback_armed || { echo "way-back timer not active; nothing changed" >&2; exit 1; }
+  echo "way back armed: $WAYBACK fires in 180 s and removes $SSH_CONF"
+  # (c) write to a name sshd ignores, move into place, test the configuration; on failure remove it and stop
   printf '%s\n' "$SSH_TEXT" | sudo -n install -m 644 -o root -g root /dev/stdin "$SSH_CONF.new"
   sudo -n mv -f "$SSH_CONF.new" "$SSH_CONF"
   if ! sudo -n sshd -t; then sudo -n rm -f "$SSH_CONF"; echo "sshd -t failed; $SSH_CONF removed, nothing changed" >&2; exit 1; fi
-  # (c) arm the way back BEFORE the reload
-  sudo -n systemd-run --on-active=180 --unit="$WAYBACK" /bin/sh -c "rm -f $SSH_CONF; systemctl reload ssh || true" >/dev/null 2>&1 || {
-    sudo -n rm -f "$SSH_CONF"; echo "could not arm the way back; $SSH_CONF removed, nothing changed" >&2; exit 1; }
-  wayback_armed || { sudo -n rm -f "$SSH_CONF"; echo "way-back timer not active; $SSH_CONF removed" >&2; exit 1; }
-  echo "way back armed: $WAYBACK fires in 180 s and removes $SSH_CONF"
   # (d) reload (never restart)
   ssh_reload
   # (e)
@@ -356,13 +362,15 @@ record_services() { # once; never overwritten
   d=$(before_dir); [ -n "$d" ] || { echo "no before-folder"; return 1; }
   f="$d/$SERVICES_BEFORE"
   if sudo -n test -e "$f"; then return 0; fi
-  { for u in $MASK_UNITS $(apport_units); do unit_exists "$u" && echo "$u $(systemctl is-enabled "$u" 2>/dev/null || true) $(systemctl is-active "$u" 2>/dev/null || true)"; done; true; } | sudo -n tee "$f" >/dev/null
-  if [ -f "$APPORT_DEFAULT" ] && ! sudo -n test -e "$d/apport.default"; then sudo -n cp -p "$APPORT_DEFAULT" "$d/apport.default"; fi
+  { for u in $MASK_UNITS $(apport_units); do unit_exists "$u" && echo "$u $(systemctl is-enabled "$u" 2>/dev/null || true) $(systemctl is-active "$u" 2>/dev/null || true)"; done; true; } | sudo -n tee "$f" >/dev/null || return 1
+  if ! sudo -n test -e "$d/apport.default" && ! sudo -n test -e "$d/apport.default.absent"; then
+    if [ -f "$APPORT_DEFAULT" ]; then sudo -n cp -p "$APPORT_DEFAULT" "$d/apport.default"; else sudo -n touch "$d/apport.default.absent"; fi
+  fi
 }
 app_rpc() {
   local mounts; mounts=$(findmnt -t nfs,nfs4 -n || true)
   [ -z "$mounts" ] || { echo "an NFS mount exists; rpcbind may be needed: $mounts"; return 1; }
-  record_services
+  record_services || return 1
   sudo -n systemctl disable --now rpcbind.socket rpcbind.service 2>&1 || true
   sudo -n systemctl mask rpcbind.socket rpcbind.service
 }
@@ -370,13 +378,13 @@ app_modem() {
   local m; m=$( { mmcli -L 2>&1 || true; } | grep -c '/Modem/' || true)
   [ "$m" = 0 ] || { echo "a modem is present"; return 1; }
   ! ls /sys/class/net | grep -qE '^ww' || { echo "a wwan interface is present"; return 1; }
-  record_services
+  record_services || return 1
   sudo -n systemctl disable --now ModemManager.service 2>&1 || true
   sudo -n systemctl mask ModemManager.service
 }
 app_apport() {
   local u st
-  record_services
+  record_services || return 1
   for u in $(apport_units); do
     st=$(systemctl is-enabled "$u" 2>/dev/null || true)
     case "$st" in enabled|enabled-runtime) sudo -n systemctl disable --now "$u" ;; esac
@@ -398,7 +406,7 @@ chk_sysctl() {
 app_sysctl() {
   local d k
   d=$(before_dir); [ -n "$d" ] || { echo "no before-folder"; return 1; }
-  if ! sudo -n test -e "$d/$SYSCTL_BEFORE"; then for k in $SYSCTL_KEYS; do echo "$k=$(sysctl -n "$k")"; done | sudo -n tee "$d/$SYSCTL_BEFORE" >/dev/null; fi
+  if ! sudo -n test -e "$d/$SYSCTL_BEFORE"; then for k in $SYSCTL_KEYS; do echo "$k=$(sysctl -n "$k")"; done | sudo -n tee "$d/$SYSCTL_BEFORE" >/dev/null || return 1; fi
   printf '%s\n' "$SYSCTL_TEXT" | sudo -n install -m 644 -o root -g root /dev/stdin "$SYSCTL_FILE"
   sudo -n sysctl -p "$SYSCTL_FILE" >/dev/null
 }
@@ -428,7 +436,7 @@ chk_listen() {
     elif [[ " $EXPECT_PORTS " == *" $port "* ]]; then ok=1
     else
       case "$proto $port" in
-        "udp 68") case "$procs" in *'"systemd-network"'*) ok=1 ;; esac ;;
+        "udp 68"|"udp 546") case "$procs" in *'"systemd-network"'*) ok=1 ;; esac ;;
         udp\ *) case "$procs" in *'"cloudflared"'*) ok=1 ;; esac ;;
       esac
     fi
@@ -448,10 +456,16 @@ if [ "$MODE" = revert ]; then
   fi
   row "unit" removed
   sudo -n rm -f "$HELPER"; row "rule script" removed
-  if [ "$(sudo -n ip6tables -S INPUT | grep -v '^-P ')" = "$V6_WANT" ]; then
-    printf '*filter\n:INPUT ACCEPT [0:0]\nCOMMIT\n' | sudo -n ip6tables-restore --noflush
+  v6_have() { sudo -n ip6tables -S INPUT | grep -v '^-P ' || true; }
+  have=$(v6_have)
+  if [[ "$have" == *"$V6_WANT"* ]]; then
+    # one rule at a time, with the rule text --apply used (ip6tables -D INPUT <rule>); then read the chain back
+    after=$(printf '%s\n' "${have/"$V6_WANT"/}" | grep -v '^$' || true)
+    while read -r r; do sudo -n ip6tables -D INPUT ${r#-A INPUT } || true; done <<< "$V6_WANT"
+    if [ "$(v6_have)" = "$after" ]; then row "ipv6 input" removed; else row "ipv6 input" "FAILED: rules of --apply still in INPUT"; BAD=$((BAD + 1)); fi
+  else
+    row "ipv6 input" "info: the rules of --apply are not in INPUT; nothing removed"
   fi
-  row "ipv6 input" removed
   if sudo -n grep -qF "$V6_MARK_MATCH" "$V6_FILE" 2>/dev/null; then
     d=$(before_dir)
     if [ -n "$d" ] && sudo -n test -e "$d/rules.v6"; then sudo -n cp -p "$d/rules.v6" "$V6_FILE"; else sudo -n rm -f "$V6_FILE"; fi
@@ -464,7 +478,8 @@ if [ "$MODE" = revert ]; then
       sudo -n systemctl unmask "$u" 2>/dev/null || true
       if [ "$st" = enabled ]; then sudo -n systemctl enable "$u" 2>/dev/null || true; [ "$act" = active ] && { sudo -n systemctl start "$u" 2>/dev/null || true; }; fi
     done < <(sudo -n cat "$d/$SERVICES_BEFORE")
-    if sudo -n test -e "$d/apport.default"; then sudo -n cp -p "$d/apport.default" "$APPORT_DEFAULT"; fi
+    if sudo -n test -e "$d/apport.default"; then sudo -n cp -p "$d/apport.default" "$APPORT_DEFAULT"
+    elif sudo -n test -e "$d/apport.default.absent"; then sudo -n rm -f "$APPORT_DEFAULT"; fi
   fi
   row "services" restored
   if [ -n "$d" ] && sudo -n test -e "$d/$SYSCTL_BEFORE"; then
@@ -472,6 +487,7 @@ if [ "$MODE" = revert ]; then
   fi
   sudo -n rm -f "$SYSCTL_FILE"
   row "kernel settings" restored
+  [ "$BAD" = 0 ] || { echo "$BAD row(s) not ok" >&2; exit 1; }
   exit 0
 fi
 

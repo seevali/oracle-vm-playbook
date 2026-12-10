@@ -27,8 +27,9 @@
 #     Two warnings. --with-docker adds a third-party package source to apt: from then on, apt trusts packages signed by
 #     Docker's key as much as Ubuntu's own. And a member of group docker can start a container that mounts / and so can
 #     do anything root can: being in group docker is as good as root. The group takes effect at your next login.
-# Never reboots, never restarts Docker, installs no language runtime, downloads nothing except through apt (and, with
-# --with-docker, Docker's signing key from download.docker.com).
+# Never reboots, never restarts Docker itself (apt-get upgrade is not stopped from upgrading Docker's packages),
+# installs no language runtime, downloads nothing except through apt (and, with --with-docker, Docker's signing key from
+# download.docker.com).
 # No --revert: package upgrades are not taken back (apt cannot do that safely). The swap file and the time zone can be:
 #   sudo swapoff /swapfile && sudo sed -i '\|^/swapfile |d' /etc/fstab && sudo rm -f /swapfile /etc/sysctl.d/60-swappiness.conf
 #   sudo timedatectl set-timezone <the zone --check showed before>
@@ -94,7 +95,7 @@ ess_app() { "${APT[@]}" install $ESSENTIALS; }
 # ---- b. automatic security updates -----------------------------------------------------------------
 AUTO_WANT=$(printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";')
 auto_ok()  { [ "$(cat "$AUTO_FILE" 2>/dev/null || true)" = "$AUTO_WANT" ] || { echo "$AUTO_FILE not as wanted"; return 1; }; }
-auto_app() { printf '%s\n' "$AUTO_WANT" | sudo -n tee "$AUTO_FILE" >/dev/null; }
+auto_app() { [ ! -e "$AUTO_FILE" ] || sudo -n cp -p "$AUTO_FILE" "$AUTO_FILE.bak"; printf '%s\n' "$AUTO_WANT" | sudo -n tee "$AUTO_FILE" >/dev/null; }
 uu_ok()  { [ "$(systemctl is-enabled unattended-upgrades 2>/dev/null || true)" = enabled ] && systemctl is-active --quiet unattended-upgrades || { echo "not enabled and active"; return 1; }; }
 uu_app() { sudo -n systemctl enable --now unattended-upgrades; }
 
@@ -164,6 +165,10 @@ printf '\n== baseline (%s)   %s, %s, user %s\n' "$MODE" "$(. /etc/os-release && 
 
 hdr "a. packages"
 if [ "$MODE" = apply ]; then
+  # an earlier package run that was cut off (dpkg --audit lists its packages) is finished before anything else
+  if [ -z "$(dpkg --audit 2>/dev/null)" ]; then row "interrupted package run" ok
+  elif why=$(sudo -n DEBIAN_FRONTEND=noninteractive dpkg --force-confold --configure -a 2>&1 </dev/null); then row "interrupted package run" changed
+  else row "interrupted package run" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1)); fi
   if why=$(upd_app 2>&1 </dev/null); then row "package lists" changed; else row "package lists" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1)); fi
 else
   row "package lists" "info: refreshed $(lists_age) h ago (--check uses them as they are)"
