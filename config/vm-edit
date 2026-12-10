@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# vm-edit [project]: a tmux session laid out for coding.
+#   top pane     Neovim (LazyVim) with its file explorer open, like an editor's sidebar
+#   bottom pane  a shell in the same folder; Claude Code starts there if it is installed
+#                (scripts/dev-tools.sh --with-claude-code), otherwise it stays a plain shell
+# No argument: folder ~/projects, session "edit". With one: ~/projects/<project>, session "edit-<project>"
+# (tmux does not allow dots in session names, so a dot in <project> becomes "-").
+# Reached from the laptop as `ssh <VM>.edit` or `ssh <VM>.edit.<project>` (chapter 06).
+# Installed to ~/.local/bin/vm-edit by scripts/dev-tools.sh. A command sent over ssh runs in a non-interactive
+# shell whose PATH lacks ~/.local/bin, so the ssh entries call this file by its full path.
+# Re-attaching never rebuilds the layout. A missing project folder is refused, never created.
+set -euo pipefail
+p="${1:-}"
+if [ -n "$p" ]; then d="$HOME/projects/$p"; s="edit-${p//./-}"; else d="$HOME/projects"; s="edit"; fi
+if [ ! -d "$d" ]; then
+  echo "no such project: ~/projects/$p"; echo "have:"; ls -1 "$HOME/projects" 2>/dev/null || true; exit 1
+fi
+if ! tmux has-session -t "=$s" 2>/dev/null; then
+  tmux new-session -d -s "$s" -n code -c "$d"
+  # start the explorer a moment later, once the plugins are loaded; pane and window numbers start at 1 (tmux.conf)
+  tmux send-keys -t "$s:code.1" 'nvim -c "lua vim.defer_fn(function() Snacks.explorer() end, 200)"' Enter
+  tmux split-window -v -l 40% -t "$s:code" -c "$d"
+  if [ -x "$HOME/.local/bin/claude" ] || command -v claude >/dev/null 2>&1; then
+    tmux send-keys -t "$s:code.2" 'claude' Enter
+  fi
+  tmux select-pane -t "$s:code.1"
+fi
+exec tmux attach -t "=$s"

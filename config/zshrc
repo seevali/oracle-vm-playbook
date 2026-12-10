@@ -1,0 +1,77 @@
+# ~/.zshrc on the VM, installed by scripts/dev-shell.sh (chapter 06 of the playbook).
+# zsh is the shell inside tmux panes; the login shell stays bash (see the chapter for why).
+# Every tool below is optional: a line whose tool is missing does nothing.
+
+# --- PATH & env ---
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+export EDITOR=nvim VISUAL=nvim
+alias vim=nvim
+alias vi=nvim
+command -v eza >/dev/null && alias ll='eza -la --git --group-directories-first'
+command -v eza >/dev/null && alias lt='eza --tree --level=2'
+# No XON/XOFF flow control: a stray Ctrl-s must never freeze a pane
+[[ $- == *i* ]] && stty -ixon 2>/dev/null
+
+# --- history ---
+HISTFILE=~/.zsh_history
+HISTSIZE=50000
+SAVEHIST=50000
+setopt histignorealldups sharehistory hist_ignore_space
+
+# --- keys ---
+bindkey -e
+bindkey '^H' backward-kill-word        # Ctrl+Backspace (Windows Terminal sends ^H)
+bindkey '^[[3;5~' kill-word            # Ctrl+Delete
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[[1~' beginning-of-line
+bindkey '^[[4~' end-of-line
+bindkey '^[[3~' delete-char
+WORDCHARS=${WORDCHARS//[\/]}           # delete a path one segment at a time
+
+# --- completion ---
+mkdir -p ~/.cache/zsh
+autoload -Uz compinit
+compinit -d ~/.cache/zsh/zcompdump
+
+zstyle ':completion:*' auto-description 'specify: %d'
+zstyle ':completion:*' completer _expand _complete _correct _approximate
+zstyle ':completion:*' format 'Completing %d'
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*' menu select=2
+eval "$(dircolors -b)"
+zstyle ':completion:*:default' list-colors ${(s.:.)LS_COLORS}
+zstyle ':completion:*' list-colors ''
+zstyle ':completion:*' list-prompt %SAt %p: Hit TAB for more, or the character to insert%s
+zstyle ':completion:*' matcher-list '' 'm:{a-z}={A-Z}' 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=* l:|=*'
+zstyle ':completion:*' menu select=long
+zstyle ':completion:*' select-prompt %SScrolling active: current selection at %p%s
+zstyle ':completion:*' use-compctl false
+zstyle ':completion:*' verbose true
+zstyle ':completion:*:*:kill:*:processes' list-colors '=(#b) #([0-9]#)*=0=01;31'
+zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,cmd'
+
+# --- prompt ---
+autoload -Uz promptinit
+promptinit
+prompt adam1
+
+# --- fzf (Ctrl-r, Ctrl-t, Alt-c) ---
+[ -f /usr/share/doc/fzf/examples/key-bindings.zsh ] && source /usr/share/doc/fzf/examples/key-bindings.zsh
+[ -f /usr/share/doc/fzf/examples/completion.zsh ] && source /usr/share/doc/fzf/examples/completion.zsh
+
+# --- atuin (owns Ctrl-r; fzf keeps Ctrl-t, Alt-c) ---
+command -v atuin >/dev/null && eval "$(atuin init zsh --disable-up-arrow)"
+
+# --- zoxide ---
+command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
+
+# --- autosuggestions ---
+[ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+
+# --- syntax highlighting (must be last) ---
+[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
