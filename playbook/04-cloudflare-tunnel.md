@@ -127,7 +127,7 @@ How the login works with only an e-mail address (One-time PIN): Cloudflare shows
 
 ## Step 7. Cells: the laptop
 
-### Check that `cloudflared` is on the laptop
+### Cell: check that `cloudflared` is on the laptop
 
 The laptop needs `cloudflared` too: ssh calls it to pass through the Access login. This cell only checks.
 
@@ -141,7 +141,7 @@ If not, install it, following https://developers.cloudflare.com/cloudflare-one/c
 - Linux on Debian or Ubuntu, and Windows with WSL 2: the six lines of Step 2's cell from `sudo mkdir` to `sudo apt-get install`, typed in your laptop's (or WSL's) terminal; with WSL install it inside WSL, not on Windows.
 - Other Linux: the page lists packages and binaries.
 
-### Point the `main` ssh entry at the tunnel
+### Cell: point the `main` ssh entry at the tunnel
 
 This replaces the `Host <VM>` entry that chapter 01 made with one that goes through Cloudflare. The `<VM>-direct` entry stays as it is, so you keep a way in while you test.
 
@@ -161,7 +161,7 @@ bash scripts/ssh-config-block.sh show main
 
 Expect: the entry printed with your host name and the `ProxyCommand` line. `ProxyCommand` tells ssh not to open a network connection itself but to talk through `cloudflared`, which carries the connection to Cloudflare and through the tunnel; `%h` stands for the `HostName`.
 
-### Log in to Access
+### Cell: log in to Access
 
 ```sh {"name":"laptop-access-login","interactive":"true"}
 . ./my.env

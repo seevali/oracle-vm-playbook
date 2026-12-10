@@ -109,7 +109,7 @@ done
 Expect: `back, up since <a time a minute or two ago>` and `no reboot required`, usually within two minutes.
 If not: look at the instance in Oracle's console. Its state should be **Running**. If it is, wait five more minutes and run this cell again. If it is still not reachable, see "When something is wrong" in chapter 07.
 
-## Step 6 (optional). Docker
+## Step 6 (optional). Cell and verify: Docker
 
 Skip this step unless you know you want to run containers. You can come back to it at any time.
 
