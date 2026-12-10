@@ -4,7 +4,9 @@
 # Usage (on the laptop, from the repository root, after `. ./my.env`):
 #   timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --check'  < scripts/harden.sh   (default, read-only; exit 0 only if every row is ok)
 #   timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --apply'  < scripts/harden.sh   (safe to run twice; a row already in place prints ok)
-#   timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --revert' < scripts/harden.sh   (removes exactly what --apply added)
+#   timeout 300 ssh -o BatchMode=yes "$VM" 'bash -s -- --revert' < scripts/harden.sh   (removes exactly what --apply added;
+#                 when every row is ok, the before-folder is renamed to /root/harden-vm-before-<UTC>-reverted-<UTC>, so the
+#                 next --apply records a fresh starting state)
 #   The SSH daemon item (4) has its own modes and is NOT part of --apply, because a mistake there locks everyone out:
 #   --apply-ssh   then, from the laptop, a FRESH login (ssh -o ControlMaster=no -o ControlPath=none) as every allowed user,
 #   --confirm-ssh within 3 minutes, else a timer undoes the change by itself;   --revert-ssh   removes the item.
@@ -31,14 +33,17 @@
 #     DHCPv6 replies (from fe80::/10, udp 547 to 546; they are not replies for connection tracking) are accepted,
 #     everything else is refused with an explicit REJECT rule (the chain policy stays ACCEPT, so a flush can never
 #     lock anyone out). A VM without a public IPv6 address loses nothing; the day one appears, the gap is already closed.
-#     It is written to /etc/iptables/rules.v6 so netfilter-persistent restores it at boot.
+#     It is written to /etc/iptables/rules.v6 so netfilter-persistent restores it at boot, and only when the live chain
+#     holds exactly these rules. Without /etc/iptables or netfilter-persistent, item 3 changes nothing and its row names
+#     the package to install, iptables-persistent.
 #     This item has never been run on a VM with an IPv6 address.
 #  4. SSH daemon (own file /etc/ssh/sshd_config.d/10-vm-hardening.conf; the name sorts before the cloud image's 60-... file
 #     because sshd keeps the FIRST value it reads): no root login, only the users of --ssh-users, no X11 forwarding, 30
 #     seconds to log in. Not set on purpose: MaxAuthTries (a client offering several keys would be refused), TCP and agent
 #     forwarding (you may want to reach a web page on the VM through a forward, or develop on the VM), the listen address.
-#     The way back is armed before the file is put in place: transient timer vm-sshd-wayback removes the file and
-#     reloads sshd after 180 s unless --confirm-ssh stops it.
+#     The way back is armed before the file is put in place: transient timer vm-sshd-wayback puts back the file that was
+#     there before (a copy, 10-vm-hardening.conf.before-apply-ssh) or removes the file when there was none, and reloads
+#     sshd, after 180 s unless --confirm-ssh stops it. If a later part of --apply-ssh fails, the script does that itself.
 #  5. Services nothing on a cloud VM uses are disabled: rpcbind (service and socket, port 111; for NFS), ModemManager (for
 #     mobile modems; both masked), and every enabled apport unit plus enabled=0 in /etc/default/apport (crash reports can
 #     carry the memory of a process that holds secrets). The state before is recorded in the before-folder
@@ -64,6 +69,7 @@ V6_MARK="# managed by harden.sh (IPv6 inbound, item 3)"
 V6_MARK_MATCH="# managed by harden"   # also matches the mark of an earlier version of this script
 BEFORE_GLOB="harden-vm-before-*"
 SSH_CONF="/etc/ssh/sshd_config.d/10-vm-hardening.conf"
+SSH_PREV="$SSH_CONF.before-apply-ssh"   # not *.conf, so sshd never reads it
 WAYBACK="vm-sshd-wayback"
 SYSCTL_FILE="/etc/sysctl.d/61-vm-hardening.conf"
 APPORT_DEFAULT="/etc/default/apport"
@@ -195,13 +201,13 @@ SYSCTL_KEYS="net.ipv4.conf.all.send_redirects net.ipv4.conf.default.send_redirec
 
 BAD=0
 # row NAME RESULT: prints one row
-row() { printf '  %-24s %s\n' "$1" "$2"; }
+row() { printf '  %-24s %s\n' "$1" "$(printf '%s' "$2" | tr '\n' ' ')"; }
 # same_text A B: equal once comment lines and a unit's Description line are left out (comment wording is not behaviour)
 strip_comments() { printf '%s\n' "$1" | grep -v -e '^#' -e '^Description=' || true; }
 same_text() { [ "$(strip_comments "$1")" = "$(strip_comments "$2")" ]; }
 
 # Each check function prints the reason on stdout when it fails and returns non-zero.
-before_dir() { sudo -n find /root -maxdepth 1 -type d -name "$BEFORE_GLOB" | sort | head -1; }
+before_dir() { sudo -n find /root -maxdepth 1 -type d -name "$BEFORE_GLOB" ! -name '*-reverted-*' | sort | head -1; }
 chk_before() { [ -n "$(before_dir)" ] || { echo "no /root/$BEFORE_GLOB folder"; return 1; }; }
 app_before() {
   local d
@@ -255,6 +261,8 @@ app_v6() {
   # one transaction, INPUT only (FORWARD belongs to Docker)
   { echo "*filter"; echo ":INPUT ACCEPT [0:0]"; echo "$V6_WANT"; echo "COMMIT"; } | sudo -n ip6tables-restore --noflush
 }
+# netfilter-persistent loads /etc/iptables/rules.v6 at boot; without it the file would load nothing
+v6_ready() { [ -d /etc/iptables ] && [ "$(dpkg-query -W -f='${Status}' netfilter-persistent 2>/dev/null || true)" = "install ok installed" ]; }
 
 chk_v6file() {
   sudo -n grep -qF "$V6_MARK_MATCH" "$V6_FILE" 2>/dev/null || { echo "$V6_FILE is not the wanted file"; return 1; }
@@ -297,17 +305,38 @@ if [ "$MODE" = apply-ssh ]; then
   if [ "$(sudo -n cat "$SSH_CONF" 2>/dev/null || true)" = "$SSH_TEXT" ]; then
     echo "$SSH_CONF already in place; nothing to do"; ssh_show; exit 0
   fi
-  # (b) arm the way back BEFORE the file is put in place
-  sudo -n systemd-run --on-active=180 --unit="$WAYBACK" /bin/sh -c "rm -f $SSH_CONF; systemctl reload ssh || true" >/dev/null 2>&1 || {
-    echo "could not arm the way back; nothing changed" >&2; exit 1; }
-  wayback_armed || { echo "way-back timer not active; nothing changed" >&2; exit 1; }
-  echo "way back armed: $WAYBACK fires in 180 s and removes $SSH_CONF"
-  # (c) write to a name sshd ignores, move into place, test the configuration; on failure remove it and stop
-  printf '%s\n' "$SSH_TEXT" | sudo -n install -m 644 -o root -g root /dev/stdin "$SSH_CONF.new"
-  sudo -n mv -f "$SSH_CONF.new" "$SSH_CONF"
-  if ! sudo -n sshd -t; then sudo -n rm -f "$SSH_CONF"; echo "sshd -t failed; $SSH_CONF removed, nothing changed" >&2; exit 1; fi
+  # (b) keep a copy of the file that is there (an earlier, confirmed run), then arm the way back BEFORE the new file is
+  #     put in place: it puts that copy back, or removes the file when there was none, and reloads sshd
+  sudo -n rm -f "$SSH_PREV"
+  if sudo -n test -e "$SSH_CONF"; then
+    sudo -n cp -p "$SSH_CONF" "$SSH_PREV" || { echo "could not copy $SSH_CONF; nothing changed" >&2; exit 1; }
+    back="mv -f $SSH_PREV $SSH_CONF"; back_words="puts the earlier $SSH_CONF back"
+  else
+    back="rm -f $SSH_CONF"; back_words="removes $SSH_CONF"
+  fi
+  sudo -n systemd-run --on-active=180 --timer-property=AccuracySec=1s --unit="$WAYBACK" /bin/sh -c "$back; systemctl reload ssh || true" >/dev/null 2>&1 || {
+    sudo -n rm -f "$SSH_PREV"; echo "could not arm the way back; nothing changed" >&2; exit 1; }
+  wayback_armed || { sudo -n rm -f "$SSH_PREV"; echo "way-back timer not active; nothing changed" >&2; exit 1; }
+  echo "way back armed: $WAYBACK fires in 180 s and $back_words"
+  # any failure from here on: put back what was there, stop the timer, say what was done (sshd was not reloaded yet)
+  undo_now() {
+    local e
+    sudo -n rm -f "$SSH_CONF.new" || true
+    if e=$(sudo -n /bin/sh -c "$back" 2>&1); then
+      sudo -n systemctl stop "$WAYBACK.timer" "$WAYBACK.service" 2>/dev/null || true
+      sudo -n systemctl reset-failed "$WAYBACK.service" 2>/dev/null || true
+      if wayback_armed; then echo "$SSH_CONF is as it was before this run, but the way-back timer is still armed (it fires within 180 s: a harmless reload)"
+      else echo "way back done now: $SSH_CONF is as it was before this run and the timer is stopped"; fi
+    else
+      echo "could not put back what was there ($e); the way-back timer stays armed and tries again within 180 s"
+    fi
+  }
+  # (c) write to a name sshd ignores, move into place, test the configuration
+  { printf '%s\n' "$SSH_TEXT" | sudo -n install -m 644 -o root -g root /dev/stdin "$SSH_CONF.new" && sudo -n mv -f "$SSH_CONF.new" "$SSH_CONF"; } || {
+    echo "could not write $SSH_CONF" >&2; undo_now >&2; exit 1; }
+  if ! sudo -n sshd -t; then echo "sshd -t failed (the lines above name the file)" >&2; undo_now >&2; exit 1; fi
   # (d) reload (never restart)
-  ssh_reload
+  ssh_reload || { echo "reload of ssh failed" >&2; undo_now >&2; exit 1; }
   # (e)
   ssh_show
   echo "run the fresh-login test now, then --confirm-ssh within 3 minutes"
@@ -318,6 +347,7 @@ if [ "$MODE" = confirm-ssh ]; then
   wayback_armed || { echo "no way-back timer is armed (it may have fired already): check $SSH_CONF and re-run --apply-ssh" >&2; exit 1; }
   sudo -n systemctl stop "$WAYBACK.timer" "$WAYBACK.service" 2>/dev/null || true
   sudo -n systemctl reset-failed "$WAYBACK.service" 2>/dev/null || true
+  sudo -n rm -f "$SSH_PREV"
   # the file --apply-ssh wrote (whatever --ssh-users it was given); this mode needs no --ssh-users
   sudo -n grep -qxF "$SSH_MARK" "$SSH_CONF" 2>/dev/null || { echo "timer stopped, but $SSH_CONF is not in place" >&2; exit 1; }
   ssh_show
@@ -327,7 +357,7 @@ fi
 
 if [ "$MODE" = revert-ssh ]; then
   sudo -n systemctl stop "$WAYBACK.timer" "$WAYBACK.service" 2>/dev/null || true
-  sudo -n rm -f "$SSH_CONF" "$SSH_CONF.new"
+  sudo -n rm -f "$SSH_CONF" "$SSH_CONF.new" "$SSH_PREV"
   sudo -n sshd -t
   ssh_reload
   echo "$SSH_CONF removed"
@@ -338,16 +368,19 @@ fi
 MASK_UNITS="rpcbind.socket rpcbind.service ModemManager.service"
 apport_units() { systemctl list-unit-files 'apport*' --no-legend 2>/dev/null | awk '{print $1}' | grep -v '@'; }
 unit_exists() { [ -n "$(systemctl list-unit-files "$1" --no-legend 2>/dev/null)" ]; }
-is_off() { # unit: not enabled and not active
-  local st; st=$(systemctl is-enabled "$1" 2>/dev/null || true)
-  case "$st" in masked|disabled|static|"") ;; *) return 1 ;; esac
-  ! systemctl is-active --quiet "$1"
+svc_off() { # unit: not active; a systemctl that cannot answer (no bus, no permission) is not read as "not active"
+  local s; s=$(systemctl is-active "$1" 2>&1) && { echo "$1 active"; return 1; }
+  case "$s" in
+    inactive|failed) return 0 ;;
+    activating|deactivating|reloading|refreshing) echo "$1 $s"; return 1 ;;
+    *) echo "could not ask systemctl about $1: $s"; return 1 ;;
+  esac
 }
 
 chk_rpc()   { local u; for u in rpcbind.socket rpcbind.service; do unit_exists "$u" && { [ "$(systemctl is-enabled "$u" 2>/dev/null || true)" = masked ] || { echo "$u not masked"; return 1; }; }; done
-              ! systemctl is-active --quiet rpcbind.service || { echo "rpcbind active"; return 1; }; }
+              svc_off rpcbind.service; }
 chk_modem() { ! unit_exists ModemManager.service || [ "$(systemctl is-enabled ModemManager.service 2>/dev/null || true)" = masked ] || { echo "ModemManager not masked"; return 1; }
-              ! systemctl is-active --quiet ModemManager.service || { echo "ModemManager active"; return 1; }; }
+              svc_off ModemManager.service; }
 chk_apport() {
   local u st
   for u in $(apport_units); do
@@ -426,7 +459,8 @@ chk_ssh_grace() { sshd_is logingracetime 30; }
 chk_ssh_pw()    { sshd_is passwordauthentication no; }
 
 chk_listen() {
-  local proto addr port procs ok bad="" ssh_ports
+  local proto addr port procs ok bad="" ssh_ports out
+  out=$(sudo -n ss -H -tulnp 2>&1) || { echo "could not list the sockets (ss): $out"; return 1; }
   ssh_ports=$(sshd_val port); [ -n "$ssh_ports" ] || ssh_ports=22
   while read -r proto addr procs; do
     case "$addr" in 127.*|"[::1]"*|*%lo:*) continue ;; esac
@@ -441,53 +475,111 @@ chk_listen() {
       esac
     fi
     [ "$ok" = 1 ] || bad="$bad $proto/$addr(${procs:-no process info})"
-  done < <(sudo -n ss -H -tulnp | awk '{print $1, $5, $7}')
+  done < <(printf '%s\n' "$out" | awk 'NF {print $1, $5, $7}')
   [ -z "$bad" ] || { echo "unexpected listener(s):$bad"; return 1; }
 }
-chk_uu() { systemctl is-active --quiet unattended-upgrades || { echo "unattended-upgrades not active"; return 1; }; }
+chk_uu() {
+  local s; s=$(systemctl is-active unattended-upgrades 2>&1) && return 0
+  case "$s" in inactive|failed|activating|deactivating) echo "unattended-upgrades $s" ;; *) echo "could not ask systemctl about unattended-upgrades: $s" ;; esac
+  return 1
+}
 
 if [ "$MODE" = revert ]; then
   printf '\n== revert\n'
-  sudo -n "$HELPER" --remove 2>/dev/null || sudo -n bash -c "$HELPER_TEXT" _ --remove
-  row "guard jump and chain" removed
+  # rv NAME WORD READBACKFN: WORD only when the read-back succeeds; else FAILED: its reason and the errors collected in $err
+  rv() { local why; if why=$("$3" 2>&1); then row "$1" "$2"; else row "$1" "FAILED: $why${err:+ ($err)}"; BAD=$((BAD + 1)); fi; }
+  err=$( { sudo -n "$HELPER" --remove 2>/dev/null || sudo -n bash -c "$HELPER_TEXT" _ --remove; } 2>&1 ) || true
+  rb_guard() {
+    ! sudo -n iptables -S VM-GUARD >/dev/null 2>&1 || { echo "chain VM-GUARD still there"; return 1; }
+    ! { sudo -n iptables -S DOCKER-USER 2>/dev/null | grep -q -e '-j VM-GUARD$'; } || { echo "jump to VM-GUARD still in DOCKER-USER"; return 1; }
+  }
+  rv "guard jump and chain" removed rb_guard
+  err=""
   if [ -f "$UNIT_FILE" ]; then
     sudo -n systemctl disable "$UNIT_NAME" >/dev/null 2>&1 || true
-    sudo -n rm -f "$UNIT_FILE"; sudo -n systemctl daemon-reload
+    err=$( { sudo -n rm -f "$UNIT_FILE" && sudo -n systemctl daemon-reload; } 2>&1 ) || true
   fi
-  row "unit" removed
-  sudo -n rm -f "$HELPER"; row "rule script" removed
+  rb_unit() { [ ! -e "$UNIT_FILE" ] || { echo "$UNIT_FILE still there"; return 1; }; }
+  rv "unit" removed rb_unit
+  err=$(sudo -n rm -f "$HELPER" 2>&1) || true
+  rb_helper() { [ ! -e "$HELPER" ] || { echo "$HELPER still there"; return 1; }; }
+  rv "rule script" removed rb_helper
   v6_have() { sudo -n ip6tables -S INPUT | grep -v '^-P ' || true; }
   have=$(v6_have)
-  if [[ "$have" == *"$V6_WANT"* ]]; then
-    # one rule at a time, with the rule text --apply used (ip6tables -D INPUT <rule>); then read the chain back
-    after=$(printf '%s\n' "${have/"$V6_WANT"/}" | grep -v '^$' || true)
-    while read -r r; do sudo -n ip6tables -D INPUT ${r#-A INPUT } || true; done <<< "$V6_WANT"
-    if [ "$(v6_have)" = "$after" ]; then row "ipv6 input" removed; else row "ipv6 input" "FAILED: rules of --apply still in INPUT"; BAD=$((BAD + 1)); fi
+  # the chain as it must be afterwards: everything except one copy of each rule of --apply, wherever it sits
+  after=$(awk 'NR == FNR { w[$0] = 1; next } ($0 in w) && !seen[$0]++ { next } { print }' <(printf '%s\n' "$V6_WANT") <(printf '%s\n' "$have"))
+  if [ "$after" != "$have" ]; then
+    # in reverse order, REJECT first, so a stop part-way never leaves a REJECT without the accepts before it
+    err=""
+    while read -r r; do
+      grep -qxF -- "$r" <<< "$have" || continue
+      err=$(sudo -n ip6tables -D INPUT ${r#-A INPUT } 2>&1) || break
+    done < <(printf '%s\n' "$V6_WANT" | tac)
+    rb_v6() { [ "$(v6_have)" = "$after" ] || { echo "INPUT read back is not the chain without the rules of --apply"; return 1; }; }
+    rv "ipv6 input" removed rb_v6
   else
     row "ipv6 input" "info: the rules of --apply are not in INPUT; nothing removed"
   fi
-  if sudo -n grep -qF "$V6_MARK_MATCH" "$V6_FILE" 2>/dev/null; then
-    d=$(before_dir)
-    if [ -n "$d" ] && sudo -n test -e "$d/rules.v6"; then sudo -n cp -p "$d/rules.v6" "$V6_FILE"; else sudo -n rm -f "$V6_FILE"; fi
-  fi
-  row "rules.v6" restored
   d=$(before_dir)
+  if sudo -n grep -qF "$V6_MARK_MATCH" "$V6_FILE" 2>/dev/null; then
+    if [ -n "$d" ] && sudo -n test -e "$d/rules.v6"; then
+      err=$(sudo -n cp -p "$d/rules.v6" "$V6_FILE" 2>&1) || true
+      rb_v6file() { sudo -n cmp -s "$d/rules.v6" "$V6_FILE" || { echo "$V6_FILE is not the copy in $d"; return 1; }; }
+      rv "rules.v6" restored rb_v6file
+    else
+      err=$(sudo -n rm -f "$V6_FILE" 2>&1) || true
+      rb_v6file() { ! sudo -n test -e "$V6_FILE" || { echo "$V6_FILE still there"; return 1; }; }
+      rv "rules.v6" removed rb_v6file
+    fi
+  else
+    row "rules.v6" "info: not written by --apply; left as it is"
+  fi
   if [ -n "$d" ] && sudo -n test -e "$d/$SERVICES_BEFORE"; then
+    err=""
     while read -r u st act; do
       [ "$st" = masked ] && continue          # was masked before: leave it
-      sudo -n systemctl unmask "$u" 2>/dev/null || true
-      if [ "$st" = enabled ]; then sudo -n systemctl enable "$u" 2>/dev/null || true; [ "$act" = active ] && { sudo -n systemctl start "$u" 2>/dev/null || true; }; fi
+      e=$(sudo -n systemctl unmask "$u" 2>&1) || err="$err $e"
+      if [ "$st" = enabled ]; then
+        e=$(sudo -n systemctl enable "$u" 2>&1) || err="$err $e"
+        if [ "$act" = active ]; then e=$(sudo -n systemctl start "$u" 2>&1) || err="$err $e"; fi
+      fi
     done < <(sudo -n cat "$d/$SERVICES_BEFORE")
-    if sudo -n test -e "$d/apport.default"; then sudo -n cp -p "$d/apport.default" "$APPORT_DEFAULT"
-    elif sudo -n test -e "$d/apport.default.absent"; then sudo -n rm -f "$APPORT_DEFAULT"; fi
+    if sudo -n test -e "$d/apport.default"; then e=$(sudo -n cp -p "$d/apport.default" "$APPORT_DEFAULT" 2>&1) || err="$err $e"
+    elif sudo -n test -e "$d/apport.default.absent"; then e=$(sudo -n rm -f "$APPORT_DEFAULT" 2>&1) || err="$err $e"; fi
+    rb_services() {
+      local u st act now
+      while read -r u st act; do
+        now=$(systemctl is-enabled "$u" 2>&1 || true)
+        [ "$now" = "$st" ] || { echo "$u is $now (was $st)"; return 1; }
+        if [ "$act" = active ]; then systemctl is-active --quiet "$u" || { echo "$u is not active (was active)"; return 1; }; fi
+      done < <(sudo -n cat "$d/$SERVICES_BEFORE")
+      if sudo -n test -e "$d/apport.default"; then sudo -n cmp -s "$d/apport.default" "$APPORT_DEFAULT" || { echo "$APPORT_DEFAULT is not the copy in $d"; return 1; }
+      elif sudo -n test -e "$d/apport.default.absent"; then [ ! -e "$APPORT_DEFAULT" ] || { echo "$APPORT_DEFAULT still there"; return 1; }; fi
+    }
+    rv "services" restored rb_services
+  else
+    row "services" "info: no record of the services in a before-folder; nothing restored"
   fi
-  row "services" restored
+  err=""
   if [ -n "$d" ] && sudo -n test -e "$d/$SYSCTL_BEFORE"; then
-    while IFS== read -r k v; do sudo -n sysctl -w "$k=$v" >/dev/null; done < <(sudo -n cat "$d/$SYSCTL_BEFORE")
+    while IFS== read -r k v; do e=$(sudo -n sysctl -w "$k=$v" 2>&1 >/dev/null) || err="$err $e"; done < <(sudo -n cat "$d/$SYSCTL_BEFORE")
   fi
-  sudo -n rm -f "$SYSCTL_FILE"
-  row "kernel settings" restored
+  e=$(sudo -n rm -f "$SYSCTL_FILE" 2>&1) || err="$err $e"
+  rb_sysctl() {
+    local k v
+    [ ! -e "$SYSCTL_FILE" ] || { echo "$SYSCTL_FILE still there"; return 1; }
+    if [ -n "$d" ] && sudo -n test -e "$d/$SYSCTL_BEFORE"; then
+      while IFS== read -r k v; do [ "$(sysctl -n "$k")" = "$v" ] || { echo "$k is $(sysctl -n "$k") (was $v)"; return 1; }; done < <(sudo -n cat "$d/$SYSCTL_BEFORE")
+    fi
+  }
+  rv "kernel settings" restored rb_sysctl
   [ "$BAD" = 0 ] || { echo "$BAD row(s) not ok" >&2; exit 1; }
+  # all rows ok: this record is used up; the next --apply makes a fresh one
+  if [ -n "$d" ]; then
+    n="$d-reverted-$(date -u +%Y%m%dT%H%M%SZ)"
+    if e=$(sudo -n mv "$d" "$n" 2>&1); then row "before-folder" "info: renamed to $n"
+    else row "before-folder" "FAILED: $e"; echo "1 row(s) not ok" >&2; exit 1; fi
+  fi
   exit 0
 fi
 
@@ -502,17 +594,28 @@ if [ "$HAVE_DOCKER" = 1 ]; then
 else
   row "docker guard" "info: Docker not installed, skipped"
 fi
-step "ipv6 input rules"  chk_v6      app_v6
-step "rules.v6 file"     chk_v6file  app_v6file
+if [ "$MODE" = apply ] && ! v6_ready; then
+  row "ipv6 input rules" "FAILED: /etc/iptables or netfilter-persistent is missing: install the package iptables-persistent, then run --apply again; item 3 not changed"
+  BAD=$((BAD + 1))
+else
+  step "ipv6 input rules"  chk_v6      app_v6
+  # the file is written only when the live chain holds exactly the rules of --apply
+  if [ "$MODE" = check ] || chk_v6 >/dev/null 2>&1; then step "rules.v6 file" chk_v6file app_v6file
+  else row "rules.v6 file" "FAILED: not written, because ip6tables INPUT is not the six rules (row above)"; BAD=$((BAD + 1)); fi
+fi
 step "rpcbind off"       chk_rpc     app_rpc
 step "modemmanager off"  chk_modem   app_modem
 step "apport off"        chk_apport  app_apport
 step "sysctl settings"   chk_sysctl  app_sysctl
-ro "sshd permitrootlogin" chk_ssh_root
-ro "sshd allowusers"      chk_ssh_users
-ro "sshd x11forwarding"   chk_ssh_x11
-ro "sshd logingracetime"  chk_ssh_grace
-ro "sshd passwordauth"    chk_ssh_pw
+if sshd_err=$(sudo -n sshd -T 2>&1 >/dev/null); then
+  ro "sshd permitrootlogin" chk_ssh_root
+  ro "sshd allowusers"      chk_ssh_users
+  ro "sshd x11forwarding"   chk_ssh_x11
+  ro "sshd logingracetime"  chk_ssh_grace
+  ro "sshd passwordauth"    chk_ssh_pw
+else
+  row "sshd settings" "NOT OK: sshd -T failed: $sshd_err"; BAD=$((BAD + 1))
+fi
 if [ "$MODE" = check ]; then
   ro "listening sockets"  chk_listen
   ro "unattended-upgrades" chk_uu
