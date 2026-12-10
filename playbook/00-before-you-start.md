@@ -30,7 +30,7 @@ Until chapter 04 is done, the laptop reaches the VM directly on its public addre
 - **An e-mail address** you can read on your phone or laptop. Oracle sends account mail to it, and Cloudflare sends a one-time code to it each time you log in through the tunnel.
 - **Three to three and a half hours** for chapters 00 to 05, plus the wait for Oracle's account check. You can stop after any chapter and come back later.
 - **A terminal.** Either VS Code with the extension Runme (`stateful.runme`), which turns each command block of these chapters into a cell with a Run button, or any terminal where you copy the commands by hand.
-- **On Windows: WSL 2** (the Windows Subsystem for Linux, which runs a real Ubuntu inside Windows). Every command in this playbook runs inside WSL, not in PowerShell. Keep the repository in the Linux file system (for example `~/oracle-vm-playbook`, not under `/mnt/c/`), and open it in VS Code from the WSL terminal with `code .`. How to install WSL: check this on https://learn.microsoft.com/windows/wsl/install.
+- **On Windows: WSL 2** (the Windows Subsystem for Linux, which runs a real Ubuntu inside Windows). Every command in this playbook runs inside WSL, not in PowerShell. Keep the repository in the Linux file system (for example `~/oracle-vm-playbook`, not under `/mnt/c/`), and open it in VS Code from the WSL terminal with `code .`. To install it, run `wsl --install` in a PowerShell opened as administrator, then restart Windows. That command is general knowledge from Microsoft's instructions, not tried for this playbook; check it on https://learn.microsoft.com/windows/wsl/install.
 
 ## How the chapters work
 

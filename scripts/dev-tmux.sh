@@ -94,6 +94,8 @@ command -v timeout >/dev/null || { echo "timeout is not installed on this laptop
 vm true || { echo "cannot reach '$HOST' over ssh (if it printed a Cloudflare login URL: open it, sign in, run again)"; exit 2; }
 
 if [ "$MODE" = --check ]; then
+  # A probe whose ssh fails ends the script (set -e); say so instead of ending without a row.
+  trap 'rc=$?; case "$rc" in 124|255) row "ssh to $HOST" FAIL "the connection was lost or timed out (exit $rc); rows just above may come from the lost connection, the rest were not checked; run --check again" ;; esac' EXIT
   check_rows
   exit "$fail"
 fi

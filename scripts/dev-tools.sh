@@ -95,6 +95,8 @@ command -v timeout >/dev/null || { echo "timeout is not installed on this laptop
 vm true || { echo "cannot reach '$HOST' over ssh (if it printed a Cloudflare login URL: open it, sign in, run again)"; exit 2; }
 
 if [ "$MODE" = --check ]; then
+  # A probe whose ssh fails ends the script (set -e); say so instead of ending without a row.
+  trap 'rc=$?; case "$rc" in 124|255) row "ssh to $HOST" FAIL "the connection was lost or timed out (exit $rc); rows just above may come from the lost connection, the rest were not checked; run --check again" ;; esac' EXIT
   check_rows
   exit "$fail"
 fi
@@ -109,7 +111,7 @@ if [ -n "$m" ]; then
 else row "packages" ok "already installed"; fi
 
 if [ "$(links_ok)" = yes ]; then row "fd and bat links" ok "already present"
-else vm 'mkdir -p ~/.local/bin; ln -sf /usr/bin/fdfind ~/.local/bin/fd; ln -sf /usr/bin/batcat ~/.local/bin/bat' || stop "fd and bat links"; row "fd and bat links" changed "~/.local/bin/fd, ~/.local/bin/bat"; fi
+else vm 'set -e; mkdir -p ~/.local/bin; ln -sf /usr/bin/fdfind ~/.local/bin/fd; ln -sf /usr/bin/batcat ~/.local/bin/bat' || stop "fd and bat links"; row "fd and bat links" changed "~/.local/bin/fd, ~/.local/bin/bat"; fi
 
 if [ "$(nvim_has)" = yes ]; then row "neovim" ok "already $NVIM_V"
 else
@@ -148,7 +150,7 @@ else T=600 vm '/usr/local/bin/atuin import auto >/dev/null 2>&1 || true'; [ "$(a
 
 m="$(git_unset)"
 if [ -z "$m" ]; then row "git settings" ok "already set"
-else vm 'while [ $# -ge 2 ]; do [ -n "$(git config --global --get "$1" 2>/dev/null)" ] || git config --global "$1" "$2"; shift 2; done' "${GITCFG[@]}" || stop "git settings"; row "git settings" changed "set: $m"; fi
+else vm 'set -e; while [ $# -ge 2 ]; do [ -n "$(git config --global --get "$1" 2>/dev/null)" ] || git config --global "$1" "$2"; shift 2; done' "${GITCFG[@]}" || stop "git settings"; row "git settings" changed "set: $m"; fi
 
 r="$(vm_in 'set -e; f="$HOME/.local/bin/vm-edit"; t="$(mktemp)"; cat > "$t"; mkdir -p ~/.local/bin ~/projects
   if [ -f "$f" ] && cmp -s "$t" "$f"; then rm -f "$t"; echo same; exit 0; fi

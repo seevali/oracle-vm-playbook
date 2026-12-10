@@ -19,8 +19,9 @@
 #
 # What it does besides that:
 #   - creates the file (and the folder ~/.ssh) with access for you only (mode 600, folder 700) if it is missing;
-#   - before its first change to an existing file, keeps one copy of it next to it as
-#     config.before-oracle-vm-playbook (the copy is never overwritten later);
+#   - before every change to an existing file, keeps a copy of it next to it as
+#     config.before-oracle-vm-playbook (a later change adds a date to that name; no copy is overwritten);
+#   - writes the new file beside the old one and renames it over it, so a failed write leaves the old file as it was;
 #   - refuses an empty block, a block name other than lower-case letters, digits and "-",
 #     and a file whose markers for that name are broken (one missing, doubled, or in the wrong order).
 # What it never does: change a line outside its own markers. The one exception is a file whose last
@@ -106,18 +107,25 @@ if [ -f "$CONFIG" ] && cmp -s "$CONFIG" "$newfile"; then
   row "$label" ok "already as given in $CONFIG, nothing changed"; exit 0
 fi
 
+# The new content goes into a temporary file in the same folder, which is then renamed over the old file:
+# the old file is never cut short, and on any failure it stays as it was and the temporary file is removed.
+tmp=""
+trap 'rm -rf "$work"; rm -f ${tmp:+"$tmp"}' EXIT
 if [ -f "$CONFIG" ]; then
-  if [ ! -e "$BACKUP" ]; then
-    cp -p "$CONFIG" "$BACKUP"
-    row "ssh config backup" changed "copy of the file before this change: $BACKUP"
-  fi
-  # Write through the existing file, so its permissions (and a symbolic link, if it is one) stay as they are.
-  cat "$newfile" > "$CONFIG" || { row "$label" FAIL "could not write $CONFIG; nothing changed"; exit 1; }
+  real="$CONFIG"  # a symbolic link stays a link: the file it points to is the one replaced
+  if [ -L "$CONFIG" ]; then real="$(readlink -f "$CONFIG")" || { row "$label" FAIL "could not follow the link $CONFIG; nothing changed"; exit 1; }; fi
+  copy="$BACKUP"; n=0
+  while [ -e "$copy" ]; do n=$((n + 1)); copy="$BACKUP.$(date +%Y%m%d-%H%M%S)"; [ "$n" -gt 1 ] && copy="$copy-$n"; done
+  cp -p "$CONFIG" "$copy" || { rm -f "$copy"; row "ssh config backup" FAIL "could not copy $CONFIG to $copy; nothing changed"; exit 1; }
+  row "ssh config backup" changed "copy of the file before this change: $copy"
+  # cp -p gives the temporary file the old file's mode.
+  { tmp="$(mktemp "$(dirname "$real")/.ssh-config-block.XXXXXX")" && cp -p "$real" "$tmp" && cat "$newfile" > "$tmp" && mv -f "$tmp" "$real"; } \
+    || { row "$label" FAIL "could not write $CONFIG; nothing changed (the copy is $copy)"; exit 1; }
 else
   dir="$(dirname "$CONFIG")"
-  if [ ! -d "$dir" ]; then mkdir -p "$dir"; chmod 700 "$dir"; fi
-  (umask 077; cat "$newfile" > "$CONFIG")
-  chmod 600 "$CONFIG"
+  if [ ! -d "$dir" ]; then { mkdir -p "$dir" && chmod 700 "$dir"; } || { row "ssh config file" FAIL "could not create the folder $dir"; exit 1; }; fi
+  { tmp="$(mktemp "$dir/.ssh-config-block.XXXXXX")" && chmod 600 "$tmp" && cat "$newfile" > "$tmp" && mv -f "$tmp" "$CONFIG"; } \
+    || { row "ssh config file" FAIL "could not create $CONFIG; nothing changed"; exit 1; }
   row "ssh config file" changed "created $CONFIG (mode 600)"
 fi
 
