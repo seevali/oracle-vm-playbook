@@ -215,7 +215,7 @@ In Oracle's console (paths as in chapter 01; menus move, look for the security l
 ```sh {"name":"laptop-probe-port-22-closed"}
 . ./my.env
 if command -v nc >/dev/null; then
-  nc -z -w 5 "$VM_PUBLIC_IP" 22 && echo "OPEN: port 22 still answers from the internet" || echo "ok: port 22 closed (no answer)"
+  nc -z -w 5 "$VM_PUBLIC_IP" 22 2>/dev/null && echo "OPEN: port 22 still answers from the internet" || echo "ok: port 22 closed (no answer)"
 else
   timeout 5 bash -c "exec 3<>/dev/tcp/$VM_PUBLIC_IP/22" 2>/dev/null && echo "OPEN: port 22 still answers from the internet" || echo "ok: port 22 closed (no answer)"
 fi
