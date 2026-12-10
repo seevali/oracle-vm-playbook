@@ -5,7 +5,7 @@ shell: bash
 
 # 06 Developer comfort (optional)
 
-Checked on: 2026-12-10, the three scripts' `--check` mode run read-only against a VM that has had this setup since 2026-12-04. Their `--apply` mode in this form has not yet been run on a fresh VM; the scripts it is generalised from ran on 2026-12-04. The ssh entries of step 4 are the ones in daily use since 2026-12-04, with the names changed.
+Checked on: 2026-12-10, the three scripts' `--check` mode run read-only against one Ubuntu 24.04 arm64 VM on Oracle Cloud that has had this setup since 2026-12-04. Their `--apply` mode in this form has not yet been run on a fresh VM; the scripts it is generalised from ran on 2026-12-04. The ssh entries of step 4 are in daily use there since 2026-12-04, without the lines `IdentitiesOnly` and `StrictHostKeyChecking`, which are not tried in this block. Not yet walked through by a newcomer.
 
 - **You need:** chapters 00 to 05 done: `ssh "$VM"` works through the Cloudflare Tunnel and the VM is hardened.
 - **You get:** zsh with suggestions inside tmux, tmux sessions that survive a dropped connection and a reboot, Neovim with LazyVim, a set of command line tools, and short ssh names that land you straight in a tmux session (`ssh myvm.main`).
@@ -35,7 +35,7 @@ Everything that is downloaded from the internet, besides Ubuntu packages through
 
 **Your own files are kept.** When a script is about to replace a configuration file you already have on the VM and the two differ, it first keeps your version beside it as `<file>.before-oracle-vm-playbook` and its output row says so. An existing `~/.config/nvim` is never replaced at all.
 
-**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `info` (for your information, not a fault). The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
+**Every row of a `--check` says one of:** `ok`; `MISSING` (not installed yet); `DIFFERS` (a configuration file on the VM is not the same as the one in `config/`); `FAIL` (a test on the VM did not pass; the reason is on the row); `info` (for your information, not a fault). An `--apply` row can also say `changed`. The check exits 0 only when no row is `MISSING`, `DIFFERS` or `FAIL`.
 
 ## 1. The shell: zsh inside tmux
 
@@ -101,7 +101,7 @@ If not: `tmux-thumbs built MISSING` means the compile failed; run `--apply` agai
 
 ## 3. Editor and tools
 
-Neovim is the editor, with LazyVim, a ready-made configuration that turns it into something close to an IDE. Its plugins are downloaded once by the script, so the first start is quick; the language servers (the parts that understand a programming language) install themselves on the first start you do by hand, watch `:Mason`. LazyVim's icons need a **Nerd Font** selected in the terminal on your laptop; without one you see boxes where icons should be.
+Neovim is the editor, with LazyVim, a ready-made configuration that turns it into something close to an IDE. Its plugins are downloaded once by the script, so the first start is quick; the language servers (the parts that understand a programming language) install themselves on the first start you do by hand, watch `:Mason`. LazyVim's icons need a **Nerd Font** selected in the terminal on your laptop; without one you see boxes where icons should be. Nerd Fonts are offered on https://www.nerdfonts.com (not opened for this chapter): install one on the laptop, then choose it in your terminal's font settings.
 
 The other tools: ripgrep (`rg`, fast search in files), fd (find files), bat (show a file with colours), eza (`ll`, `lt`: listings), delta (readable git diffs; set as git's pager only where you have not set one), btop (system monitor), lazydocker (a screen for Docker, useful once Docker is installed), atuin (searchable shell history on Ctrl-r). And `vm-edit`, a small helper in `~/.local/bin` that opens an editor layout in tmux: Neovim with its file explorer on top, a shell below, both in a folder under `~/projects`.
 
@@ -159,6 +159,8 @@ Host $VM.*
   HostName $TUNNEL_HOSTNAME
   User $VM_USER
   IdentityFile $SSH_KEY
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
   ProxyCommand cloudflared access ssh --hostname %h
   RequestTTY yes
 EOF
@@ -178,6 +180,8 @@ Host myvm.*
   HostName ssh.example.com
   User ubuntu
   IdentityFile ~/.ssh/oracle-vm
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
   ProxyCommand cloudflared access ssh --hostname %h
   RequestTTY yes
 ```
@@ -240,10 +244,14 @@ What `dev-tools.sh` added:
 
 ```text {"ignore":"true"}
 sudo rm -rf /opt/nvim-linux-arm64 /usr/local/bin/nvim /usr/local/bin/lazydocker /usr/local/bin/atuin
-rm -rf ~/.config/nvim ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim   # your Neovim configuration too: keep a copy if you changed it
-rm -f ~/.local/bin/fd ~/.local/bin/bat ~/.local/bin/vm-edit
+# only if the script made ~/.config/nvim (its row said "LazyVim starter copied"); a folder you had before was never touched
+rm -rf ~/.config/nvim ~/.local/share/nvim ~/.local/state/nvim ~/.cache/nvim   # keep a copy first if you changed it
+rm -f ~/.local/bin/fd ~/.local/bin/bat
+# put back your old vm-edit if a copy was kept, else remove it
+if [ -f ~/.local/bin/vm-edit.before-oracle-vm-playbook ]; then mv ~/.local/bin/vm-edit.before-oracle-vm-playbook ~/.local/bin/vm-edit; else rm -f ~/.local/bin/vm-edit; fi
+# the four git settings: unset only those you had not set yourself before this chapter
 git config --global --unset core.pager; git config --global --unset interactive.diffFilter
-git config --global --unset delta.navigate; git config --global --unset merge.conflictStyle   # only if you had not set them yourself
+git config --global --unset delta.navigate; git config --global --unset merge.conflictStyle
 sudo apt-get remove ripgrep fd-find bat eza git-delta btop
 ```
 
