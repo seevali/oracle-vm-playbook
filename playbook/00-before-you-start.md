@@ -5,9 +5,9 @@ shell: bash
 
 # 00 Before you start
 
-Checked on: 2026-12-10, the cells of this chapter were written for this playbook and run in bash on Linux; the advice for macOS and for Windows (WSL 2) is general knowledge and was not tried on those systems. Not yet walked through by a newcomer.
+Checked on: 2026-12-10, the cells of this chapter were written for this playbook and run in bash on Linux; the advice for macOS and for Windows (WSL 2) is general knowledge and was not tried on those systems. On 2026-12-11 the Windows route with Alpine was partly done on a PC: the download and import of Alpine, and VS Code connecting to it after packages were installed; the other Windows and Alpine steps are not tried. Not yet walked through by a newcomer.
 
-- **You need:** a computer (macOS, Linux, or Windows with WSL 2) and a copy of this repository on it.
+- **You need:** a computer (macOS, Linux, or Windows with WSL 2 and Ubuntu or Alpine) and a copy of this repository on it.
 - **You get:** your tools checked, and your own values in a file `my.env` that every later chapter reads.
 - **Time:** 15 minutes.
 - **Where:** the laptop.
@@ -30,7 +30,88 @@ Until chapter 04 is done, the laptop reaches the VM directly on its public addre
 - **An e-mail address** you can read on your phone or laptop. Oracle sends account mail to it, and Cloudflare sends a one-time code to it each time you log in through the tunnel.
 - **Three to three and a half hours** for chapters 00 to 05, plus the wait for Oracle's account check. You can stop after any chapter and come back later.
 - **A terminal.** Either VS Code with the extension Runme (`stateful.runme`), which turns each command block of these chapters into a cell with a Run button, or any terminal where you copy the commands by hand.
-- **On Windows: WSL 2** (the Windows Subsystem for Linux, which runs a real Ubuntu inside Windows). Every command in this playbook runs inside WSL, not in PowerShell. Keep the repository in the Linux file system (for example `~/oracle-vm-playbook`, not under `/mnt/c/`), and open it in VS Code from the WSL terminal with `code .`. To install it, run `wsl --install` in a PowerShell opened as administrator, then restart Windows. That command is general knowledge from Microsoft's instructions, not tried for this playbook; check it on https://learn.microsoft.com/windows/wsl/install.
+- **On Windows: WSL 2 with Ubuntu or Alpine.** WSL (the Windows Subsystem for Linux) runs a real Linux inside Windows. Every command in this playbook runs inside WSL, not in PowerShell. Set it up first, as the next section says.
+
+## On Windows: WSL with Ubuntu or Alpine
+
+Skip this section on macOS or Linux.
+
+Why not PowerShell alone: this playbook does not cover Windows without WSL, because Runme runs cells on Windows only under WSL 2 ("To use Runme on a Windows machine, you have to use the Windows Subsystem for Linux 2 (WSL 2)", https://docs.runme.dev/installation/windows-prerequisites) and the helper scripts under `scripts/` need bash.
+
+**Choose a Linux for WSL:**
+
+- **Ubuntu**: the default, and the one this playbook was written on. Take it unless your PC is short of disk space or memory.
+- **Alpine**: a very small Linux for PCs low on disk or memory. The download is about 4 MB (https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/). It is not in the Microsoft Store; you download it from Alpine's site and import it. It needs a few more steps by hand, below.
+
+The commands in PowerShell below are shown as text blocks: Runme cannot run them (it does not run PowerShell cells), so type or paste them into a PowerShell window yourself.
+
+### If you chose Ubuntu
+
+In a PowerShell opened as administrator, then restart Windows. This installs WSL and Ubuntu, which is the default distribution ("By default, the installed Linux distribution will be Ubuntu", https://learn.microsoft.com/en-us/windows/wsl/install). Not tried on a PC for this playbook.
+
+```text {"ignore":"true"}
+wsl --install
+```
+
+Then open Ubuntu from the Start menu; on its first start it asks for a user name and a password for Linux.
+
+### If you chose Alpine
+
+Partly tried by the playbook's author on 2026-12-11 (the download, the import, and VS Code connecting after packages were installed); every other line here is not tried on a PC. Type these steps in PowerShell and in the Alpine terminal, not in Runme: Runme needs bash, and VS Code needs two libraries, and Alpine has neither until you install them.
+
+1. Install WSL without a distribution, in a PowerShell opened as administrator, then restart Windows. The option `--no-distribution` is documented on https://learn.microsoft.com/en-us/windows/wsl/basic-commands ("Do not install a distribution when installing WSL"). Not tried on a PC.
+   ```text {"ignore":"true"}
+   wsl --install --no-distribution
+   ```
+2. Download Alpine's **Mini root filesystem** for `x86_64` from https://alpinelinux.org/downloads/. The file tried on 2026-12-11 was https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-minirootfs-3.25.0-x86_64.tar.gz; take the newest version that page lists.
+3. Import it as a WSL distribution named `Alpine`, in PowerShell, in the folder where the file is. `C:\WSL\Alpine` is the folder where WSL keeps Alpine's disk; any empty folder will do. The command's form is from https://learn.microsoft.com/en-us/windows/wsl/use-custom-distro (`wsl.exe --import <Distro> <InstallLocation> <FileName> [Options]`, option `--version`).
+   ```text {"ignore":"true"}
+   wsl --import Alpine C:\WSL\Alpine .\alpine-minirootfs-3.25.0-x86_64.tar.gz --version 2
+   wsl --distribution Alpine
+   ```
+   The second line opens the Alpine terminal. Its prompt ends in `#`: you are `root`, the administrator, the only user the mini root filesystem has.
+4. In the Alpine terminal, as root, install the packages. Not tried on a PC in this form.
+   ```text {"ignore":"true"}
+   apk update
+   apk add bash libgcc libstdc++ openssh-client-default openssh-keygen git curl netcat-openbsd coreutils
+   ```
+   What each is for, and where it is listed:
+   - `apk update` fetches the package lists (https://wiki.alpinelinux.org/wiki/Alpine_Package_Keeper).
+   - `libgcc libstdc++`: the libraries VS Code names for Alpine, so its server can run in WSL (https://code.visualstudio.com/docs/remote/linux, table "Tips by Linux distribution").
+   - `bash`: every chapter runs its cells with bash, and the scripts are bash scripts. Alpine has only a smaller shell (`ash`) until you add it.
+   - `openssh-client-default` (`ssh`), `openssh-keygen` (`ssh-keygen`), `git`, `curl`, `netcat-openbsd` (`nc`), `coreutils` (GNU `timeout`): the tools cell 1 below checks. All are in Alpine's `main` repository (https://pkgs.alpinelinux.org/packages).
+5. Still as root, create your own user, here `yourname` (put your own in its place; `adduser` asks for a password), and make it the default user of this distribution. `adduser` is from https://wiki.alpinelinux.org/wiki/Setting_up_a_new_user; the `[user]` section of `/etc/wsl.conf` is from https://learn.microsoft.com/en-us/windows/wsl/wsl-config. Not tried on a PC.
+   ```text {"ignore":"true"}
+   adduser yourname
+   printf '[user]\ndefault=yourname\n' >> /etc/wsl.conf
+   exit
+   ```
+6. In PowerShell, stop Alpine so that it reads `/etc/wsl.conf` again when it next starts (`wsl --terminate`, https://learn.microsoft.com/en-us/windows/wsl/basic-commands), and open it again. The prompt now ends in `$`: you are your own user. Not tried on a PC.
+   ```text {"ignore":"true"}
+   wsl --terminate Alpine
+   wsl --distribution Alpine
+   ```
+
+To get a root terminal later (for example to install a package), in PowerShell: `wsl --distribution Alpine --user root` (same Microsoft page).
+
+One caveat: VS Code warns that "extensions installed in Alpine Linux may not work due to glibc dependencies in native source code inside the extension" (https://code.visualstudio.com/docs/remote/wsl). Whether Runme's Run button works on Alpine is not yet tried; if it does not, copy each cell into the Alpine terminal instead.
+
+### Both: get the repository and open it in VS Code
+
+- Install VS Code on Windows (not inside WSL) with its extension **WSL**, as https://code.visualstudio.com/docs/remote/wsl says.
+- In your distribution's terminal (Ubuntu or Alpine), keep the repository in the Linux file system, for example `~/oracle-vm-playbook`, not under `/mnt/c/` and not opened through `\\wsl.localhost\` from Windows.
+- From that terminal, in the repository's folder, run `code .`. The VS Code window's title (and the green field in its bottom-left corner) must show `[WSL: Ubuntu]` or `[WSL: Alpine]`. Only then do Runme's cells run inside Linux.
+- If `code` is not found in Alpine's terminal, open the folder from PowerShell instead, with the form documented on https://code.visualstudio.com/docs/remote/wsl (`code --remote wsl+<distro name> <path in WSL>`). Run `pwd` in the repository's folder in Alpine's terminal; it prints the path in WSL. Then, in PowerShell, with that path in place of `PATH-FROM-PWD`:
+  ```text {"ignore":"true"}
+  code --remote wsl+Alpine PATH-FROM-PWD
+  ```
+
+**Troubleshooting:**
+
+| What you see when you press Run | What it means | Fix |
+|---|---|---|
+| `is not recognized` (for example `';' is not recognized`), or a `C:\...>` or `PS C:\...>` prompt | the cell ran on the Windows side: the VS Code window is not connected to WSL | close the window and open the folder again with `code .` from the WSL terminal (or `code --remote wsl+...` as above), until the title shows `[WSL: ...]` |
+| `bash: not found` | the distribution has no bash (Alpine) | as root in Alpine: `apk add bash` |
 
 ## How the chapters work
 
@@ -66,6 +147,7 @@ done
 **If not:**
 
 - **Linux or WSL (Ubuntu):** `sudo apt update && sudo apt install -y openssh-client git curl netcat-openbsd`. `timeout` is part of `coreutils`, which every Ubuntu has.
+- **WSL (Alpine):** as root (`wsl --distribution Alpine --user root` in PowerShell), `apk update && apk add openssh-client-default openssh-keygen git curl netcat-openbsd coreutils`. These are the packages of step 4 of "If you chose Alpine" above; the names are from https://pkgs.alpinelinux.org/packages. Not tried on a PC.
 - **macOS:** `ssh`, `ssh-keygen`, `curl` and `nc` come with the system, and `git` comes with Apple's command line tools (`xcode-select --install`). `timeout` is missing by default. The cells use it so that a connection that cannot finish fails after a few minutes instead of hanging. With Homebrew (https://brew.sh), `brew install coreutils` installs it as `gtimeout`; to get it under its plain name, add the line `export PATH="$(brew --prefix)/opt/coreutils/libexec/gnubin:$PATH"` to `~/.zshrc` (and `~/.bash_profile`, since the cells run in bash) and open a new terminal. This is general knowledge of Homebrew, not tried for this playbook; check it on https://formulae.brew.sh/formula/coreutils.
 
 `cloudflared`, the Cloudflare program for the laptop, is installed in chapter 04, not now.
