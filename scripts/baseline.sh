@@ -62,7 +62,7 @@ ME=$(id -un)
 APT=(sudo -n DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold)
 
 BAD=0
-row() { printf '  %-34s %s\n' "$1" "$2"; }
+row() { printf '  %-38s %s\n' "$1" "$2"; }
 hdr() { printf '\n== %s\n' "$*"; }
 # item NAME CHECKFN APPLYFN : --check prints ok / MISSING <reason>; --apply prints ok / changed / FAILED <reason>
 item() {
