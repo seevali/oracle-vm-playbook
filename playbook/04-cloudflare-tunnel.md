@@ -5,12 +5,12 @@ shell: bash
 
 # 04 SSH through a Cloudflare Tunnel
 
-Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on the maintainer's VM. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written.
+Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on one Ubuntu 24.04 arm64 VM on Oracle Cloud. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written.
 
-**You need:** chapters 00 to 03 done: `ssh "$VM"` and `ssh "${VM}-direct"` both reach the VM. A domain whose DNS is managed by Cloudflare (the `example.com` in `TUNNEL_HOSTNAME=ssh.example.com`). `TUNNEL_HOSTNAME` and `ACCESS_EMAIL` filled in `my.env`.
-**You get:** `ssh "$VM"` goes through a Cloudflare Tunnel with a Cloudflare login in front of it; port 22 of the VM is closed to the internet.
-**Time:** about an hour.
-**Where:** Cloudflare dashboard, the laptop, the VM (over ssh), Oracle's console.
+- **You need:** chapters 00 to 03 done: `ssh "$VM"` and `ssh "${VM}-direct"` both reach the VM. A domain whose DNS is managed by Cloudflare (the `example.com` in `TUNNEL_HOSTNAME=ssh.example.com`). `TUNNEL_HOSTNAME` and `ACCESS_EMAIL` filled in `my.env`.
+- **You get:** `ssh "$VM"` goes through a Cloudflare Tunnel with a Cloudflare login in front of it; port 22 of the VM is closed to the internet.
+- **Time:** about an hour.
+- **Where:** Cloudflare dashboard, the laptop, the VM (over ssh), Oracle's console.
 
 ## Why
 
@@ -61,6 +61,8 @@ If not: compare the two lines with `cloudflare-public-v2.gpg` and the `deb` line
 
 Run this cell in a terminal (in Runme it opens one, because it is marked interactive). It asks for the token without showing it. Copy the token from the dashboard: only the long string after `service install`, not the command.
 
+Without Runme, do not paste this block into a terminal: a terminal without bracketed paste would hand the next pasted line to `read` as the token, and run the lines after it on the laptop (not tried). Save the block's lines in a file outside this repository instead, for example `/tmp/token-cell.sh`, run `bash /tmp/token-cell.sh` from the repository root, and paste only the token at its prompt. The file holds no token.
+
 ```sh {"name":"vm-cloudflared-service-install","interactive":"true"}
 . ./my.env
 printf 'Paste the tunnel token (nothing will show), then press Enter: '
@@ -82,7 +84,7 @@ Why it is done this way: the token travels on the standard input of `ssh` into a
 Expect: `changed: cloudflared service installed and started`.
 If not: `FAILED` most often means a token copied with a missing character or with the words `sudo cloudflared service install` in front. Run the cell again and paste only the string. Install output is hidden on purpose, because a failed install may repeat its arguments; to see the error, run on the VM in your own terminal `sudo journalctl -u cloudflared -n 30`.
 
-Step 3 notes: on Linux, `cloudflared service install <token>` writes a systemd service that runs the connector with the token (check where with `ssh "$VM" 'systemctl cat cloudflared'`; it was not inspected for this chapter). Anyone with a login on the VM may be able to read it there. On a VM that only you log in to, that is acceptable; it is one more reason the VM gets no other users.
+Step 3 notes: on Linux, `cloudflared service install <token>` writes a systemd service that runs the connector with the token (check where, after `. ./my.env`, with `ssh "$VM" 'systemctl cat cloudflared'`; it was not inspected for this chapter). Anyone with a login on the VM may be able to read it there. On a VM that only you log in to, that is acceptable; it is one more reason the VM gets no other users.
 
 ## Step 4. Verify: the connector runs
 
@@ -92,7 +94,7 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'systemctl is-active cloudflared; systemct
 ```
 
 Expect: `active` and `enabled`. In the dashboard, the tunnel's screen now shows a connector, and under **Networks → Tunnels** the tunnel's status is **Healthy**.
-If not: `ssh "$VM" 'sudo journalctl -u cloudflared -n 50 --no-pager'` shows why. A connector that cannot dial out points at the egress rule of the security list: it must allow all traffic out to `0.0.0.0/0` (chapter 01 leaves it so).
+If not: after `. ./my.env`, `ssh "$VM" 'sudo journalctl -u cloudflared -n 50 --no-pager'` shows why. A connector that cannot dial out points at the egress rule of the security list: it must allow all traffic out to `0.0.0.0/0` (chapter 01 leaves it so).
 
 Now click **Next** on the tunnel's install screen.
 
@@ -123,7 +125,7 @@ Two mistakes to avoid:
 
 How the login works with only an e-mail address (One-time PIN): Cloudflare shows a page asking for your e-mail address, sends a short code to that address if the policy allows it, and you type the code. No account with any other service is needed.
 
-## Step 7. Cells on the laptop
+## Step 7. Cells: the laptop
 
 ### Check that `cloudflared` is on the laptop
 
@@ -136,7 +138,7 @@ command -v cloudflared && cloudflared --version || echo "MISSING: cloudflared is
 Expect: a path and a version.
 If not, install it, following https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ (not run for you here):
 - macOS: `brew install cloudflared` (with Homebrew).
-- Linux on Debian or Ubuntu, and Windows with WSL 2: the same package repository as in Step 2, run in your laptop's (or WSL's) terminal; with WSL install it inside WSL, not on Windows.
+- Linux on Debian or Ubuntu, and Windows with WSL 2: the six lines of Step 2's cell from `sudo mkdir` to `sudo apt-get install`, typed in your laptop's (or WSL's) terminal; with WSL install it inside WSL, not on Windows.
 - Other Linux: the page lists packages and binaries.
 
 ### Point the `main` ssh entry at the tunnel
@@ -151,6 +153,7 @@ printf '%s\n' \
   "  User $VM_USER" \
   "  IdentityFile $SSH_KEY" \
   "  IdentitiesOnly yes" \
+  "  StrictHostKeyChecking accept-new" \
   "  ProxyCommand cloudflared access ssh --hostname %h" \
   | bash scripts/ssh-config-block.sh set main
 bash scripts/ssh-config-block.sh show main
@@ -162,11 +165,12 @@ Expect: the entry printed with your host name and the `ProxyCommand` line. `Prox
 
 ```sh {"name":"laptop-access-login","interactive":"true"}
 . ./my.env
+if command -v wslview >/dev/null; then export BROWSER=wslview; fi
 cloudflared access login "https://$TUNNEL_HOSTNAME"
 ```
 
 A browser opens on Cloudflare's login page: enter `ACCESS_EMAIL`, then the code from the e-mail. The command ends when the login is done.
-On Windows with WSL the browser opens only when WSL knows how to start one: install the package `wslu` in WSL and run `export BROWSER=wslview` before the cell (put the line in your `~/.bashrc` or `~/.zshrc` to keep it). If no browser opens, `cloudflared` prints the login URL: open it in any browser by hand.
+On Windows with WSL the browser opens only when WSL knows how to start one: install the package `wslu` in WSL; the cell then sets `BROWSER=wslview` itself, because a variable exported in another terminal does not reach the cell. If no browser opens, `cloudflared` prints the login URL: open it in any browser by hand.
 
 ### Verify: SSH through the tunnel, and the direct way still works
 
@@ -176,7 +180,7 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'echo through the tunnel; hostname'
 ```
 
 Expect: `through the tunnel` and the VM's name.
-If not: `Permission denied (publickey)` means Cloudflare let you through and the key is wrong (compare `User` and `IdentityFile` with the `-direct` entry). A login URL, or nothing until the timeout, means the Access login is missing or expired: run the login cell again. `websocket: bad handshake` usually means the host name has no Access application or the tunnel is down: recheck Steps 4 to 6.
+If not: `Permission denied (publickey)` means Cloudflare let you through and the key is wrong (compare `User` and `IdentityFile` with the `-direct` entry). A login URL, or nothing until the timeout, means the Access login is missing or expired: run the login cell again. `websocket: bad handshake` usually means the host name has no Access application or the tunnel is down: recheck Steps 4 to 6. `Host key verification failed` or `REMOTE HOST IDENTIFICATION HAS CHANGED` means `~/.ssh/known_hosts` already holds a different key for `TUNNEL_HOSTNAME` (for example from an earlier VM behind the same name): if you are sure the name now points at your VM, remove the old key with `ssh-keygen -R "$TUNNEL_HOSTNAME"` (after `. ./my.env`) and run the cell again.
 
 ```sh {"name":"laptop-verify-direct-ssh"}
 . ./my.env
@@ -184,10 +188,11 @@ timeout 30 ssh -o BatchMode=yes "${VM}-direct" 'echo direct still works'
 ```
 
 Expect: `direct still works`. Both cells must pass before Step 8.
+If not: the causes are the same as for the first login, chapter 01, Step 8, "If not". Do not go on to Step 8 until this passes.
 
-## Step 8. Close the public door
+## Step 8. Console step: close the public door
 
-Do this only after both verify cells of Step 7 passed. From here on the tunnel is your only way in over SSH.
+Do this only after both verify cells of Step 7 passed. From here on the tunnel is your only way in over SSH. Read "If you are locked out" at the end of this step before you remove the rule: it is the way back if the tunnel fails afterwards.
 
 ### Console step: remove the SSH rule
 
@@ -196,7 +201,6 @@ In Oracle's console (paths as in chapter 01; menus move, look for the security l
 - [ ] **Networking → Virtual cloud networks →** your network **→ Security** (older console: **Security Lists**) **→** the default security list **→ Security rules / Ingress rules**.
 - [ ] Delete the ingress rule with source `0.0.0.0/0`, protocol TCP, destination port 22.
 - [ ] Leave the ICMP rules: they let networking errors reach the VM so connections work properly. Leave the egress rule (all traffic out): the tunnel's connector needs it.
-- [ ] If you added a network security group with a port 22 rule in chapter 01, remove that rule too.
 
 ### Verify: port 22 is closed, the tunnel still works
 
@@ -209,7 +213,8 @@ else
 fi
 ```
 
-Expect: `ok: port 22 closed (no answer)` after about five seconds. The rule takes effect within a minute; if it says `OPEN`, wait a minute and run it again, then recheck the console.
+Expect: `ok: port 22 closed (no answer)` after about five seconds.
+If not: the rule takes effect within a minute; if it says `OPEN`, wait a minute and run it again, then recheck the console.
 
 ```sh {"name":"laptop-verify-tunnel-after-close"}
 . ./my.env
@@ -217,6 +222,7 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'echo still in through the tunnel'
 ```
 
 Expect: `still in through the tunnel`.
+If not: see "If you are locked out" below.
 
 `ssh "${VM}-direct"` now fails on purpose. You may keep the entry for the day you reopen the port (Undo), or remove it:
 
@@ -237,11 +243,12 @@ The SSH server is still hardened in chapter 05, although nothing reaches it from
 
 ## Living with it
 
-- **The 24-hour login.** One Access login lasts 24 hours on this laptop. The first `ssh "$VM"` after that opens the browser login again; sign in and ssh carries on. A login done before the 24 hours ran out does not always give a fresh 24 hours (seen on the maintainer's machine; the cause is not known), so expect the prompt at odd times.
+- **The 24-hour login.** One Access login lasts 24 hours on this laptop. The first `ssh "$VM"` after that opens the browser login again; sign in and ssh carries on. A login done before the 24 hours ran out does not always give a fresh 24 hours (seen in daily use; the cause is not known), so expect the prompt at odd times.
 - **What an expired login looks like.** In a terminal: ssh prints a Cloudflare login URL and waits (or a browser opens). In a cell: every cell that reaches the VM uses `-o BatchMode=yes` under `timeout`, because without a terminal the login cannot be done; the cell prints the URL and is stopped by `timeout` after its time limit. Either way, log in again:
 
 ```sh {"name":"laptop-access-relogin","interactive":"true"}
 . ./my.env
+if command -v wslview >/dev/null; then export BROWSER=wslview; fi
 cloudflared access login "https://$TUNNEL_HOSTNAME"
 ```
 
@@ -251,7 +258,7 @@ cloudflared access login "https://$TUNNEL_HOSTNAME"
 ls -l ~/.cloudflared/*.lock 2>/dev/null || echo "ok: no lock files"
 ```
 
-If one is listed, check that no `cloudflared` is running (`ps -e | grep cloudflared`), then delete the lock file and try again.
+Pasted into zsh instead of a Runme cell, it may first print `no matches found`; that also means there is none. If one is listed, check that no `cloudflared` is running (`ps -e | grep cloudflared`), then delete the lock file and try again.
 - **The public address no longer matters.** ssh uses `TUNNEL_HOSTNAME`, and the connector dials out from wherever the VM is. If the VM gets a new public address after a stop and start, nothing changes for you. `VM_PUBLIC_IP` in `my.env` is only used by the probe in Step 8 and by Undo.
 
 ## Undo
@@ -269,6 +276,7 @@ printf '%s\n' \
   "  User $VM_USER" \
   "  IdentityFile $SSH_KEY" \
   "  IdentitiesOnly yes" \
+  "  StrictHostKeyChecking accept-new" \
   | bash scripts/ssh-config-block.sh set direct
 timeout 30 ssh -o BatchMode=yes "${VM}-direct" 'echo direct works'
 ```
@@ -284,6 +292,7 @@ printf '%s\n' \
   "  User $VM_USER" \
   "  IdentityFile $SSH_KEY" \
   "  IdentitiesOnly yes" \
+  "  StrictHostKeyChecking accept-new" \
   | bash scripts/ssh-config-block.sh set main
 timeout 30 ssh -o BatchMode=yes "$VM" 'echo main entry is direct again'
 ```
@@ -308,4 +317,4 @@ EOF
 
 ## Next
 
-`05-lock-it-down.md`: harden the system, then probe it from outside.
+`playbook/05-lock-it-down.md`: harden the system, then probe it from outside.
