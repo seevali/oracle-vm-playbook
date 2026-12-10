@@ -76,7 +76,9 @@ check_rows() {
   m="$(missing_pkgs)"; [ -z "$m" ] && row "packages" ok "${PKGS[*]}" || row "packages" MISSING "$m"
   v="$(sesh_v)"; sesh_ok && row "sesh" ok "$v" || row "sesh" MISSING "have '${v:-none}', want $SESH_V or newer"
   [ "$(lazygit_has)" = yes ] && row "lazygit" ok "$LAZYGIT_V" || row "lazygit" MISSING "want $LAZYGIT_V"
-  [ "$(cargo_has)" = yes ] && row "cargo (for tmux-thumbs)" ok "~/.cargo/bin/cargo" || row "cargo (for tmux-thumbs)" MISSING
+  if [ "$(cargo_has)" = yes ]; then row "cargo (for tmux-thumbs)" ok "~/.cargo/bin/cargo"
+  elif [ "$(thumbs_has)" = yes ]; then row "cargo (for tmux-thumbs)" ok "not needed: tmux-thumbs is already built"
+  else row "cargo (for tmux-thumbs)" MISSING; fi
   [ "$(dir_has .config/tmux/plugins/tpm)" = yes ] && row "plugin manager (tpm)" ok || row "plugin manager (tpm)" MISSING
   [ "$(dir_has .config/tmux/plugins/catppuccin/tmux)" = yes ] && row "theme (catppuccin)" ok || row "theme (catppuccin)" MISSING
   cfg_row "~/.config/tmux/tmux.conf" "$CFG/tmux.conf" .config/tmux/tmux.conf
@@ -123,6 +125,7 @@ else
 fi
 
 if [ "$(cargo_has)" = yes ]; then row "cargo (for tmux-thumbs)" ok "already present"
+elif [ "$(thumbs_has)" = yes ]; then row "cargo (for tmux-thumbs)" ok "not needed: tmux-thumbs is already built"
 else
   vm 'set -e; curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path >/dev/null 2>&1'
   row "cargo (for tmux-thumbs)" changed "rustup installed the minimal toolchain into ~/.cargo and ~/.rustup"
