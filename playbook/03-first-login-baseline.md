@@ -5,12 +5,12 @@ shell: bash
 
 # 03 First login and baseline
 
-Checked on: 2026-12-10, `scripts/baseline.sh --check` run against the maintainer's VM (Ubuntu 24.04.5 LTS, ARM), where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`), the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. Undo at the end shows the way back.
+Checked on: 2026-12-10, `scripts/baseline.sh --check` run on one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`), the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. Undo at the end shows the way back.
 
-**You need:** chapters 00 to 02 done: `my.env` filled in, and `ssh "$VM"` reaches the VM (chapter 01).
-**You get:** an up-to-date VM that installs security fixes by itself, has a swap file, runs in your time zone and, if you want it, has Docker.
-**Time:** 15 to 40 minutes, most of it waiting for the first upgrade.
-**Where:** the laptop; every cell reaches the VM over ssh.
+- **You need:** chapters 00 to 02 done: `my.env` filled in, and `ssh "$VM"` reaches the VM (chapter 01).
+- **You get:** an up-to-date VM that installs security fixes by itself, has a swap file, runs in your time zone and, if you want it, has Docker.
+- **Time:** 15 to 40 minutes, most of it waiting for the first upgrade.
+- **Where:** the laptop; every cell reaches the VM over ssh.
 
 ## Why
 
@@ -31,19 +31,19 @@ timeout 30 ssh -o BatchMode=yes "$VM" 'echo "logged in as $(id -un) on $(hostnam
 ```
 
 Expect: `logged in as ubuntu on ...`, an Ubuntu release with `aarch64`, and `sudo works without a password`.
-If not: go back to the last verify step of chapter 01. If only the sudo line is missing, this chapter's script cannot run; Oracle's Ubuntu images normally allow sudo without a password for `ubuntu` (general knowledge, matching the maintainer's VM).
+If not: go back to the last verify step of chapter 01. If only the sudo line is missing, this chapter's script cannot run; Oracle's Ubuntu images normally allow sudo without a password for `ubuntu` (general knowledge, and so on the VM named in the Checked on line).
 
 ## Step 2. Cell: check (changes nothing)
 
 ```sh {"name":"vm-baseline-check"}
 . ./my.env
-timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check --tz $TZ_NAME" < scripts/baseline.sh
+timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check ${TZ_NAME:+--tz $TZ_NAME}" < scripts/baseline.sh
 ```
 
-The output is one row per item, in five groups (`a. packages` to `e. docker`). Each row says `ok`, `MISSING <reason>` or `info: ...`. On a fresh VM most rows say `MISSING`: that is the list of what Step 3 will do. `info` rows never count as a failure.
+The output is one row per item, in five groups (`a. packages` to `e. docker`). Each row says `ok`, `MISSING <reason>`, `info: ...` or, for a time zone name the VM does not know, `FAILED` (see If not). If `TZ_NAME` in `my.env` is empty, the cells leave `--tz` out, and the time zone is left as it is and shown as an `info` row. On a fresh VM most rows say `MISSING`: that is the list of what Step 3 will do. `info` rows never count as a failure.
 
 Expect: rows ending with a line `N row(s) not ok`. The number does not matter here. Note the row `time zone ...`: if it says `MISSING is <zone>`, that zone is the one the VM had before; Undo needs it.
-If not: the line `sudo -n true fails` before the first row means the script cannot run (see Step 1). A row `time zone ... FAILED not a known time zone` means the name in `my.env` is wrong: the names are like `Europe/Berlin` or `America/New_York`; list them with `ssh "$VM" timedatectl list-timezones`.
+If not: the line `sudo -n true fails` before the first row means the script cannot run (see Step 1). A row `time zone ... FAILED not a known time zone` means the name in `my.env` is wrong: the names are like `Europe/Berlin` or `America/New_York`; list them after `. ./my.env` with `ssh "$VM" timedatectl list-timezones`.
 
 ## Step 3. Cell: apply
 
@@ -51,7 +51,7 @@ This is the long one: the first upgrade on a fresh image can take 10 minutes or 
 
 ```sh {"name":"vm-baseline-apply"}
 . ./my.env
-timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply --tz $TZ_NAME" < scripts/baseline.sh
+timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply ${TZ_NAME:+--tz $TZ_NAME}" < scripts/baseline.sh
 ```
 
 Each row now says `ok` (was already so), `changed` (done now) or `FAILED <reason>`. It is safe to run twice: on the second run every row says `ok`.
@@ -63,7 +63,7 @@ If not: read the reason on the row. A package lock (another `apt` running, often
 
 ```sh {"name":"vm-baseline-check-after"}
 . ./my.env
-timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check --tz $TZ_NAME" < scripts/baseline.sh && echo "ALL OK"
+timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check ${TZ_NAME:+--tz $TZ_NAME}" < scripts/baseline.sh && echo "ALL OK"
 ```
 
 Expect: every row `ok` or `info`, and `ALL OK` at the end.
@@ -73,7 +73,7 @@ If not: a row still `MISSING` names its reason; run Step 3 again, then this cell
 
 It counts the packages with an update waiting. Right after Step 3 it is `ok`. In a few days it will say `MISSING N package(s) to upgrade` again, **even on a healthy machine**: the automatic updates install security fixes only, and the other updates wait for you. That is expected. Chapter 07 applies them once a month. The row would only point to a problem if the automatic updates themselves stopped: that is the row `unattended-upgrades enabled, active`.
 
-## Step 5. Reboot, if the check says so
+## Step 5. Cell and verify: reboot, if the check says so
 
 Look at the row `reboot required` in the output of Step 4.
 
@@ -95,15 +95,15 @@ The connection closes as the VM goes down; an error line from ssh here is normal
 ```sh {"name":"vm-baseline-reboot-verify"}
 . ./my.env
 sleep 30
+back=no
 for try in $(seq 1 20); do
   if timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=10 "$VM" 'echo "back, up since $(uptime -s)"; [ -e /var/run/reboot-required ] && echo "reboot still required" || echo "no reboot required"'; then
-    exit 0
+    back=yes; break
   fi
   echo "not back yet (try $try of 20), waiting 15 s"
   sleep 15
 done
-echo "FAILED: the VM did not answer within about 12 minutes"
-exit 1
+[ "$back" = yes ] || { echo "FAILED: the VM did not answer within about 12 minutes"; false; }
 ```
 
 Expect: `back, up since <a time a minute or two ago>` and `no reboot required`, usually within two minutes.
@@ -127,7 +127,7 @@ The script also limits the size of each container's log (10 MB, 3 files), so a c
 
 ```sh {"name":"vm-baseline-apply-docker"}
 . ./my.env
-timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply --tz $TZ_NAME --with-docker" < scripts/baseline.sh
+timeout 1800 ssh -o BatchMode=yes "$VM" "bash -s -- --apply ${TZ_NAME:+--tz $TZ_NAME} --with-docker" < scripts/baseline.sh
 ```
 
 Expect: the earlier rows `ok`, the rows of group `e. docker` `changed`, no `FAILED`.
@@ -139,7 +139,7 @@ The group membership takes effect at your next login. Every cell opens a new log
 
 ```sh {"name":"vm-baseline-docker-verify"}
 . ./my.env
-timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check --tz $TZ_NAME --with-docker" < scripts/baseline.sh && echo "ALL OK"
+timeout 300 ssh -o BatchMode=yes "$VM" "bash -s -- --check ${TZ_NAME:+--tz $TZ_NAME} --with-docker" < scripts/baseline.sh && echo "ALL OK"
 timeout 30 ssh -o BatchMode=yes "$VM" 'docker version --format "docker server {{.Server.Version}}"'
 ```
 
@@ -157,10 +157,10 @@ sudo timedatectl set-timezone <the zone that the first check showed>
 
 The first line removes the swap file, its line in `/etc/fstab` and the swappiness setting. The second sets the time zone back; the zone the VM had before is the one Step 2 printed on the row `time zone ...` (`MISSING is <zone>`).
 
-Docker has no undo in this script. If you installed it and want it gone: first take back chapter 05 (its `--revert` removes the Docker guard), then follow "Uninstall Docker Engine" on https://docs.docker.com/engine/install/ubuntu/ (general knowledge, not run for this playbook), then remove `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.asc` so `apt` stops trusting Docker's key.
+Docker has no undo in this script. If you installed it and want it gone: first take back chapter 05 with its cell `vm-harden-revert` (chapter 05, Undo). That `--revert` takes back everything chapter 05's `--apply` added, not only the Docker guard: also the IPv6 rules, the disabled services and the kernel settings. It leaves the SSH daemon item alone. Then follow "Uninstall Docker Engine" on https://docs.docker.com/engine/install/ubuntu/ (general knowledge, not run for this playbook), then remove `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.asc` so `apt` stops trusting Docker's key. Once Docker is gone, run chapter 05's Steps 1 to 3 again (check, apply, check), so the rest of chapter 05 is back; without Docker, its Docker items are skipped.
 
 If you are giving up the whole VM, none of this is needed: deleting the VM (chapter 07, "Undo everything") removes it all.
 
 ## Next
 
-`04-cloudflare-tunnel.md`: SSH through a Cloudflare Tunnel, and the public SSH port closed.
+`playbook/04-cloudflare-tunnel.md`: SSH through a Cloudflare Tunnel, and the public SSH port closed.

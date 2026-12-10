@@ -31,10 +31,11 @@ The reader's own computer is called **the laptop**. It is macOS, Linux, or Windo
    ---
    ```
 2. Then a title, then four short lines: **You need** (what must be true before), **You get** (what is true after), **Time** (rough), **Where** (laptop, VM, web console, or a mix).
-3. Then numbered steps. A step is one of three kinds, and says which:
+3. Then numbered steps. A step is one of four kinds, and says which:
    - **Console step**: something done in a web console (Oracle, Cloudflare). Written as a checklist of clicks and values, with the reason for each value that is not obvious. Menu names change: give the path as of the date in the chapter's "Checked on" line and say what the reader is looking for, so they can find it when a menu has moved.
    - **Cell**: a command block the reader runs.
    - **Verify**: a cell that changes nothing and proves the step before it worked, followed by an "Expect" line and an "If not" line.
+   - **Edit**: a value the reader changes by hand in `my.env`.
 4. Ends with **Undo** (how to take back what the chapter did) and **Next** (the next chapter).
 5. Carries a line `Checked on: <date>, <what was checked and how>` under the title. A console step nobody has walked through as a newcomer says so: `Not yet walked through by a newcomer`.
 
@@ -72,7 +73,7 @@ A chapter that needs another variable adds it to `my.env.example` and to this ta
 
 ## Scripts
 
-Under `scripts/`, bash, `set -euo pipefail`, a header that says in plain words what the script is for, where it runs, its modes, and what it never does. Modes: `--check` (default; changes nothing; exit 0 only when every row is ok) and `--apply` (safe to run twice); `--revert` where taking back is possible. Output is one row per item: a name, `ok` / `MISSING` / `changed` / `info`, and a short reason. No script downloads and runs code from the internet without saying so in its header and in the chapter.
+Under `scripts/`, bash, `set -euo pipefail`, a header that says in plain words what the script is for, where it runs, its modes, and what it never does. Modes: `--check` (default; changes nothing; exit 0 only when every row is ok) and `--apply` (safe to run twice); `--revert` where taking back is possible. Output is one row per item: a name, a state, and a short reason. The states, as the scripts print them: `ok` (already so); `changed` (done now); `info` (shown only, never a failure); `MISSING` (`baseline.sh`, `dev-*.sh`, `ssh-config-block.sh`) or `NOT OK:` (`harden.sh`) for an item that is not in place; `DIFFERS` (`dev-*.sh`) for an item that is there with other content; `FAILED` (`baseline.sh`, `harden.sh`) or `FAIL` (`dev-*.sh`, `ssh-config-block.sh`) for a step that did not work; `removed` and `restored` (`harden.sh --revert`). Chapters use these words as the scripts print them. No script downloads and runs code from the internet without saying so in its header and in the chapter.
 
 ## Writing
 
