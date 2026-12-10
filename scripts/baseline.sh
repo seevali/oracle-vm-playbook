@@ -31,7 +31,8 @@
 # installs no language runtime, downloads nothing except through apt (and, with --with-docker, Docker's signing key from
 # download.docker.com).
 # No --revert: package upgrades are not taken back (apt cannot do that safely). The swap file and the time zone can be:
-#   sudo swapoff /swapfile && sudo sed -i '\|^/swapfile |d' /etc/fstab && sudo rm -f /swapfile /etc/sysctl.d/60-swappiness.conf
+#   sudo swapoff /swapfile; sudo sed -i '\|^/swapfile |d' /etc/fstab; sudo rm -f /swapfile /etc/sysctl.d/60-swappiness.conf; sudo sysctl -w vm.swappiness=60
+#   (each part runs even if the one before fails, for example swapoff when the swap is not on; 60 is the kernel's default)
 #   sudo timedatectl set-timezone <the zone --check showed before>
 set -euo pipefail
 
@@ -79,10 +80,11 @@ item() {
 installed() { local p; for p in "$@"; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed' || { echo "$p not installed"; return 1; }; done; }
 
 # ---- a. packages ---------------------------------------------------------------------------------
-lists_age() { # hours since the package lists were last refreshed
-  local t; t=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null || echo 0)
-  echo $(( ($(date +%s) - t) / 3600 ))
+lists_age() { # the last refresh of the package lists, as far as a stamp shows it
+  local t; t=$(stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || stat -c %Y /var/cache/apt/pkgcache.bin 2>/dev/null) || { echo "last refresh unknown (no stamp)"; return 0; }
+  echo "refreshed $(( ($(date +%s) - t) / 3600 )) h ago"
 }
+lists_state() { find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -printf '%f %s %T@\n' 2>/dev/null | sort || true; }
 upd_app() { "${APT[@]}" update; }
 upg_ok() {
   local n; n=$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst ' || true)
@@ -95,7 +97,12 @@ ess_app() { "${APT[@]}" install $ESSENTIALS; }
 # ---- b. automatic security updates -----------------------------------------------------------------
 AUTO_WANT=$(printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";')
 auto_ok()  { [ "$(cat "$AUTO_FILE" 2>/dev/null || true)" = "$AUTO_WANT" ] || { echo "$AUTO_FILE not as wanted"; return 1; }; }
-auto_app() { [ ! -e "$AUTO_FILE" ] || sudo -n cp -p "$AUTO_FILE" "$AUTO_FILE.bak"; printf '%s\n' "$AUTO_WANT" | sudo -n tee "$AUTO_FILE" >/dev/null; }
+auto_app() { # the .bak is the file as it was before the first change; never overwritten
+  if [ -e "$AUTO_FILE" ] && [ ! -e "$AUTO_FILE.bak" ]; then
+    sudo -n cp -p "$AUTO_FILE" "$AUTO_FILE.bak" || { echo "could not copy $AUTO_FILE to $AUTO_FILE.bak; not changed"; return 1; }
+  fi
+  printf '%s\n' "$AUTO_WANT" | sudo -n tee "$AUTO_FILE" >/dev/null
+}
 uu_ok()  { [ "$(systemctl is-enabled unattended-upgrades 2>/dev/null || true)" = enabled ] && systemctl is-active --quiet unattended-upgrades || { echo "not enabled and active"; return 1; }; }
 uu_app() { sudo -n systemctl enable --now unattended-upgrades; }
 
@@ -125,6 +132,10 @@ swappiness_app() { printf 'vm.swappiness=10\n' | sudo -n tee "$SWAPPINESS_FILE" 
 tz_now() { timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo unknown; }
 tz_ok()  { [ "$(tz_now)" = "$TZ_WANT" ] || { echo "is $(tz_now)"; return 1; }; }
 tz_app() { sudo -n timedatectl set-timezone "$TZ_WANT"; }
+tz_known() { # timedatectl's list; when timedatectl cannot answer, the zone file
+  local l
+  if l=$(timedatectl list-timezones 2>/dev/null); then grep -qxF "$TZ_WANT" <<< "$l"; else [ -f "/usr/share/zoneinfo/$TZ_WANT" ]; fi
+}
 
 # ---- e. docker -----------------------------------------------------------------------------------
 dj_content_ok() { sudo -n test -s "$DAEMON_JSON" && sudo -n cat "$DAEMON_JSON" | jq -e '.["log-driver"]=="json-file" and .["log-opts"]["max-size"]=="10m" and .["log-opts"]["max-file"]=="3"' >/dev/null 2>&1; }
@@ -168,10 +179,16 @@ if [ "$MODE" = apply ]; then
   # an earlier package run that was cut off (dpkg --audit lists its packages) is finished before anything else
   if [ -z "$(dpkg --audit 2>/dev/null)" ]; then row "interrupted package run" ok
   elif why=$(sudo -n DEBIAN_FRONTEND=noninteractive dpkg --force-confold --configure -a 2>&1 </dev/null); then row "interrupted package run" changed
-  else row "interrupted package run" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1)); fi
-  if why=$(upd_app 2>&1 </dev/null); then row "package lists" changed; else row "package lists" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1)); fi
+  else
+    case "$why" in *lock*) why="dpkg is busy, probably the automatic updates; run again in a few minutes" ;; esac
+    row "interrupted package run" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1))
+  fi
+  lists_before=$(lists_state)
+  if why=$(upd_app 2>&1 </dev/null); then
+    if [ "$(lists_state)" = "$lists_before" ]; then row "package lists" ok; else row "package lists" changed; fi
+  else row "package lists" "FAILED $(printf '%s' "$why" | tail -2 | tr '\n' ' ')"; BAD=$((BAD + 1)); fi
 else
-  row "package lists" "info: refreshed $(lists_age) h ago (--check uses them as they are)"
+  row "package lists" "info: $(lists_age) (--check uses them as they are)"
 fi
 item "upgrades applied" upg_ok upg_app
 item "essentials installed" ess_ok ess_app
@@ -183,13 +200,15 @@ item "unattended-upgrades enabled, active" uu_ok uu_app
 
 hdr "c. swap"
 item "$SWAPFILE ${SWAP_GB} GiB, mode 600, in use" swapfile_ok swapfile_app
-item "$SWAPFILE in /etc/fstab" fstab_ok fstab_app
+# the fstab line only for a swap file that came on (or a line that is already there)
+if [ "$MODE" = check ] || swapfile_ok >/dev/null 2>&1 || fstab_ok >/dev/null 2>&1; then item "$SWAPFILE in /etc/fstab" fstab_ok fstab_app
+else row "$SWAPFILE in /etc/fstab" "FAILED not added: the swap file is not in use (row above)"; BAD=$((BAD + 1)); fi
 item "vm.swappiness=10 (file and live)" swappiness_ok swappiness_app
 
 hdr "d. time zone"
 if [ -n "$TZ_WANT" ]; then
-  if timedatectl list-timezones 2>/dev/null | grep -qxF "$TZ_WANT"; then item "time zone $TZ_WANT" tz_ok tz_app
-  else row "time zone $TZ_WANT" "FAILED not a known time zone (timedatectl list-timezones)"; BAD=$((BAD + 1)); fi
+  if tz_known; then item "time zone $TZ_WANT" tz_ok tz_app
+  else row "time zone $TZ_WANT" "FAILED not a known time zone (timedatectl list-timezones, or /usr/share/zoneinfo)"; BAD=$((BAD + 1)); fi
 else
   row "time zone" "info: $(tz_now) (left as is; --tz <name> sets it)"
 fi
