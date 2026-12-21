@@ -5,7 +5,7 @@ shell: bash
 
 # 04 SSH through a Cloudflare Tunnel
 
-Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on one Ubuntu 24.04 arm64 VM on Oracle Cloud. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written. Windows with WSL and Alpine: on 2026-12-11 Alpine was downloaded, imported and connected to VS Code on a PC (chapter 00); the install of `cloudflared` and `wslu` on Alpine given in Step 7 is not tried.
+Checked on: 2026-12-03 to 2026-12-10, the finished setup (connector on the VM, proxied host name, Access application with a 24-hour session and one e-mail policy, the laptop's ssh entry with `ProxyCommand`, no inbound TCP port in Oracle's security list) in daily use on one Ubuntu 24.04 arm64 VM on Oracle Cloud. Not yet walked through by a newcomer: the console steps (creating the tunnel, the host name, the Access application), the install of `cloudflared` on the VM and on the laptop, and the cells of this chapter as written. Windows with WSL and Alpine: on 2026-12-11 Alpine was downloaded, imported and connected to VS Code on a PC (chapter 00); the install of `cloudflared` and `wslu` on Alpine given in Step 7 is not tried. The corrections of 2026-12-21 (the Access application before the host name, the port 22 probe, network security groups, where the token is kept) were checked against Cloudflare's and Oracle's documentation and `cloudflared`'s source; the changed steps and cells have not been run on a VM.
 
 - **You need:** chapters 00 to 03 done: `ssh "$VM"` and `ssh "${VM}-direct"` both reach the VM. A domain whose DNS is managed by Cloudflare (the `example.com` in `TUNNEL_HOSTNAME=ssh.example.com`). `TUNNEL_HOSTNAME` and `ACCESS_EMAIL` filled in `my.env`.
 - **You get:** `ssh "$VM"` goes through a Cloudflare Tunnel with a Cloudflare login in front of it; port 22 of the VM is closed to the internet.
@@ -79,12 +79,12 @@ printf '%s\n' "$CF_TUNNEL_TOKEN" | timeout 120 ssh -o BatchMode=yes "$VM" '
 unset CF_TUNNEL_TOKEN
 ```
 
-Why it is done this way: the token travels on the standard input of `ssh` into a variable of the shell on the VM, so it never appears on a command line on the laptop (no process list, no shell history), never in a file of this repository and never on the screen. `printf` is built into bash, so it starts no process that could show the token. On the VM the token does end up in the service that `cloudflared` sets up; that is Cloudflare's design (see Step 3 notes below).
+Why it is done this way: the token travels on the standard input of `ssh` into a variable of the shell on the VM, so it never appears on a command line on the laptop (no process list, no shell history), never in a file of this repository and never on the screen. `printf` is built into bash, so it starts no process that could show the token. On the VM the token does end up in a file that `cloudflared` writes; that is Cloudflare's design (see Step 3 notes below).
 
 Expect: `changed: cloudflared service installed and started`.
 If not: `FAILED` most often means a token copied with a missing character or with the words `sudo cloudflared service install` in front. Run the cell again and paste only the string. Install output is hidden on purpose, because a failed install may repeat its arguments; to see the error, run on the VM in your own terminal `sudo journalctl -u cloudflared -n 30`.
 
-Step 3 notes: on Linux, `cloudflared service install <token>` writes a systemd service that runs the connector with the token (check where, after `. ./my.env`, with `ssh "$VM" 'systemctl cat cloudflared'`; it was not inspected for this chapter). Anyone with a login on the VM may be able to read it there. On a VM that only you log in to, that is acceptable; it is one more reason the VM gets no other users.
+Step 3 notes: on Linux, current `cloudflared` writes the token to `/etc/cloudflared/token`, owned by root with mode 600 (only root can read it), and writes a systemd service that runs the connector with `--token-file` pointing at that file, so the token is not on the service's command line (cloudflared's source, `cmd/cloudflared/linux_service.go` and `common_service.go`; seen on a working VM). Older versions put the token itself on the service's command line. After `. ./my.env`, `ssh "$VM" 'systemctl cat cloudflared'` shows which: look for `--token-file` in the line `ExecStart`. Any login on the VM that can use `sudo` can read the token; on Oracle's Ubuntu image that includes `ubuntu`. On a VM that only you log in to, that is acceptable; it is one more reason the VM gets no other users.
 
 ## Step 4. Verify: the connector runs
 
@@ -96,22 +96,13 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'systemctl is-active cloudflared; systemct
 Expect: `active` and `enabled`. In the dashboard, the tunnel's screen now shows a connector, and under **Networks → Tunnels** the tunnel's status is **Healthy**.
 If not: after `. ./my.env`, `ssh "$VM" 'sudo journalctl -u cloudflared -n 50 --no-pager'` shows why. A connector that cannot dial out points at the egress rule of the security list: it must allow all traffic out to `0.0.0.0/0` (chapter 01 leaves it so).
 
-Now click **Next** on the tunnel's install screen.
+Keep the tunnel's install screen open in its tab; do not click **Next** yet. Step 5 is done in another tab, and Step 6 comes back to this screen.
 
-## Step 5. Console step: the host name
+## Step 5. Console step: the Access login in front
 
-- [ ] On the tunnel's next screen, add a public host name (newer dashboards call it **Published application routes**; on an existing tunnel: the tunnel → **Edit** → the tab with that name; check on https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/routing-to-tunnel/).
-- [ ] **Subdomain:** the part of `TUNNEL_HOSTNAME` before your domain (`ssh` for `ssh.example.com`). **Domain:** your domain.
-- [ ] **Service type:** `SSH`. **URL:** `localhost:22`. This is from the VM's point of view: the connector hands the traffic to the SSH server on the same machine.
-- [ ] Save.
+Cloudflare recommends creating the Access application before the tunnel route, because a route without one is open to anyone on the internet (https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/). So the gate comes first, and the host name of Step 6 only after it. Paths as of 2026-12-10, not walked through; whether the dashboard accepts the application before the host name exists was not walked through either (check on the page above).
 
-What this creates: a DNS record `TUNNEL_HOSTNAME` of type CNAME, **proxied** (orange cloud), pointing at `<tunnel-id>.cfargotunnel.com`. Proxied means the name resolves to Cloudflare's addresses, never to the VM's. There is no A record with your VM's address anywhere, so the name gives nobody a way to find the VM. You can see the record under your domain → **DNS → Records**.
-
-## Step 6. Console step: the Access login in front
-
-Without this step anyone who knows the host name could reach your SSH server through the tunnel. Paths as of 2026-12-10, not walked through (check on https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-public-app/).
-
-- [ ] Zero Trust → **Access → Applications → Add an application → Self-hosted**.
+- [ ] In a second browser tab: Zero Trust → **Access → Applications → Add an application → Self-hosted**.
 - [ ] **Name:** anything, for example `myvm SSH`. **Domain:** exactly `TUNNEL_HOSTNAME` (subdomain and domain, no path).
 - [ ] **Session duration:** `24 hours`. That is how long one login lasts on your laptop.
 - [ ] Add one **policy**: action **Allow**, name for example `only me`, rule **Include → Emails →** the address in `ACCESS_EMAIL`. Some dashboards create policies separately under **Access → Policies** and then attach them to the application; the content is the same.
@@ -121,9 +112,18 @@ Without this step anyone who knows the host name could reach your SSH server thr
 Two mistakes to avoid:
 
 - **A rule that includes "Everyone"** (or a whole e-mail domain like `gmail.com`): the gate opens for anyone who can receive an e-mail. Your SSH key still guards the login, but the SSH server is then exposed to the whole internet again.
-- **No policy at all**: Access lets nobody in, and you are locked out of the tunnel. Fix it by adding the policy; the direct way (`ssh "${VM}-direct"`) still works until Step 9.
+- **No policy at all**: Access lets nobody in, and you are locked out of the tunnel. Fix it by adding the policy; the direct way (`ssh "${VM}-direct"`) still works until Step 8.
 
 How the login works with only an e-mail address (One-time PIN): Cloudflare shows a page asking for your e-mail address, sends a short code to that address if the policy allows it, and you type the code. No account with any other service is needed.
+
+## Step 6. Console step: the host name
+
+- [ ] Back on the tunnel's install screen, click **Next**, and on the next screen add a public host name (newer dashboards call it **Published application routes**; on an existing tunnel: the tunnel → **Edit** → the tab with that name; check on https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/routing-to-tunnel/).
+- [ ] **Subdomain:** the part of `TUNNEL_HOSTNAME` before your domain (`ssh` for `ssh.example.com`). **Domain:** your domain.
+- [ ] **Service type:** `SSH`. **URL:** `localhost:22`. This is from the VM's point of view: the connector hands the traffic to the SSH server on the same machine.
+- [ ] Save.
+
+What this creates: a DNS record `TUNNEL_HOSTNAME` of type CNAME, **proxied** (orange cloud), pointing at `<tunnel-id>.cfargotunnel.com`. Proxied means the name resolves to Cloudflare's addresses, never to the VM's. There is no A record with your VM's address anywhere, so the name gives nobody a way to find the VM. You can see the record under your domain → **DNS → Records**.
 
 ## Step 7. Cells: the laptop
 
@@ -208,21 +208,24 @@ In Oracle's console (paths as in chapter 01; menus move, look for the security l
 
 - [ ] **Networking → Virtual cloud networks →** your network **→ Security** (older console: **Security Lists**) **→** the default security list **→ Security rules / Ingress rules**.
 - [ ] Delete the ingress rule with source `0.0.0.0/0`, protocol TCP, destination port 22.
+- [ ] Check that no **network security group** (NSG, a set of firewall rules attached to the VM's network card, its VNIC, rather than to the subnet) on the VM's VNIC allows TCP port 22. Oracle applies the rules of the security list and of every NSG on the VNIC together, so an NSG that allows port 22 keeps it open after the rule above is gone (https://docs.oracle.com/iaas/Content/Network/Concepts/securityrules.htm). Look on the instance's page, at its primary VNIC, for **Network security groups** (path not walked through). If it lists none, there is nothing to do; if one allows TCP 22, delete that rule.
 - [ ] Leave the ICMP rules: they let networking errors reach the VM so connections work properly. Leave the egress rule (all traffic out): the tunnel's connector needs it.
 
 ### Verify: port 22 is closed, the tunnel still works
 
 ```sh {"name":"laptop-probe-port-22-closed"}
 . ./my.env
-if command -v nc >/dev/null; then
+if [ -z "${VM_PUBLIC_IP:-}" ] || [ "$VM_PUBLIC_IP" = 203.0.113.10 ]; then
+  echo "FAILED: VM_PUBLIC_IP in my.env is empty or the example value; put the VM's current public address there first"
+elif command -v nc >/dev/null; then
   nc -z -w 5 "$VM_PUBLIC_IP" 22 2>/dev/null && echo "OPEN: port 22 still answers from the internet" || echo "ok: port 22 closed (no answer)"
 else
   timeout 5 bash -c "exec 3<>/dev/tcp/$VM_PUBLIC_IP/22" 2>/dev/null && echo "OPEN: port 22 still answers from the internet" || echo "ok: port 22 closed (no answer)"
 fi
 ```
 
-Expect: `ok: port 22 closed (no answer)` after about five seconds.
-If not: the rule takes effect within a minute; if it says `OPEN`, wait a minute and run it again, then recheck the console.
+Expect: `ok: port 22 closed (no answer)` after about five seconds. That line means something only if `VM_PUBLIC_IP` is the VM's current address: the probe prints it for any address that does not answer, a wrong or unresolvable one included.
+If not: the rule takes effect within a minute; if it says `OPEN`, wait a minute and run it again, then recheck the console, the network security groups included. `FAILED: VM_PUBLIC_IP ...` means `my.env` has no real address: read it on the instance's page in Oracle's console (chapter 01, step 6). If `VM_PUBLIC_IP` is no longer the VM's address (it can change after a stop and start), the probe tests someone else's address: compare it with the console first.
 
 ```sh {"name":"laptop-verify-tunnel-after-close"}
 . ./my.env
@@ -305,8 +308,8 @@ printf '%s\n' \
 timeout 30 ssh -o BatchMode=yes "$VM" 'echo main entry is direct again'
 ```
 
-4. **Console step:** Zero Trust → Access → Applications: delete the application for `TUNNEL_HOSTNAME` (and its policy, if the dashboard keeps policies separately).
-5. **Console step:** on the tunnel, delete the public host name. Check under your domain → DNS → Records that the CNAME for `TUNNEL_HOSTNAME` is gone; delete it if not.
+4. **Console step:** on the tunnel, delete the public host name. Check under your domain → DNS → Records that the CNAME for `TUNNEL_HOSTNAME` is gone; delete it if not. The host name goes before the Access application, so the route is never open without the gate (Step 5).
+5. **Console step:** Zero Trust → Access → Applications: delete the application for `TUNNEL_HOSTNAME` (and its policy, if the dashboard keeps policies separately).
 6. **Remove the connector from the VM**:
 
 ```sh {"name":"vm-undo-cloudflared"}

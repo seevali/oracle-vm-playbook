@@ -5,7 +5,7 @@ shell: bash
 
 # 07 Upkeep
 
-Checked on: 2026-12-10, both scripts' `--check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud (the baseline check showed upgrades pending that were not security fixes, as step 2 describes). Not yet walked through by a newcomer. The upgrade, reboot and undo cells have not been run on any machine as written here. The Oracle console steps in "When something is wrong" and "Undo everything" are general knowledge, not walked through; each says where to check it.
+Checked on: 2026-12-10, both scripts' `--check` run against one Ubuntu 24.04 arm64 VM on Oracle Cloud (the baseline check showed upgrades pending that were not security fixes, as step 2 describes). Not yet walked through by a newcomer. The upgrade, reboot and undo cells have not been run on any machine as written here. The correction of 2026-12-21 (`apt-get --with-new-pkgs upgrade`) was checked against Ubuntu's `apt-get` manual page and in a throwaway `ubuntu:24.04` container; it has not been run on a VM. The Oracle console steps in "When something is wrong" and "Undo everything" are general knowledge, not walked through; each says where to check it.
 
 - **You need:** chapters 03 to 05 done.
 - **You get:** a monthly routine of about 15 minutes that keeps the VM patched and tells you early when something drifts; a list of common faults and their fixes; the way to take the whole setup back.
@@ -47,7 +47,7 @@ If not: any other row that is not `ok` names its reason. Chapter 03, Step 4 and 
 
 ### 3. Cell: apply pending upgrades
 
-The baseline script's `--apply` brings every package up to date and makes sure the rest of chapter 03 is still in place. Upgrades keep your configuration files as you have them.
+The baseline script's `--apply` brings every package up to date (`apt-get --with-new-pkgs upgrade`: it installs a new package an upgrade needs, such as a new kernel, and removes nothing) and makes sure the rest of chapter 03 is still in place. Upgrades keep your configuration files as you have them.
 
 ```sh {"name":"vm-upkeep-upgrade"}
 . ./my.env

@@ -5,7 +5,7 @@ shell: bash
 
 # 03 First login and baseline
 
-Checked on: 2026-12-10, `scripts/baseline.sh --check` run on one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`) was run in a throwaway container on 2026-12-10, not yet on a fresh VM; the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. Undo at the end shows the way back.
+Checked on: 2026-12-10, `scripts/baseline.sh --check` run on one Ubuntu 24.04 arm64 VM on Oracle Cloud, where the same items had been set up by hand-written scripts on 2026-12-03. Not yet walked through by a newcomer. The `--apply` mode (with and without `--with-docker`) was run in a throwaway container on 2026-12-10, not yet on a fresh VM; the `--tz` check row and the reboot cells of this chapter have not been run on any machine as written here: you are among the first to run them. The correction of 2026-12-21 (`apt-get --with-new-pkgs upgrade`, applied and simulated) was checked against Ubuntu's `apt-get` manual page and in a throwaway `ubuntu:24.04` container; the changed script has not been run on a VM. Undo at the end shows the way back.
 
 - **You need:** chapters 00 to 02 done: `my.env` filled in, and `ssh "$VM"` reaches the VM (chapter 01).
 - **You get:** an up-to-date VM that installs security fixes by itself, has a swap file, runs in your time zone and, if you want it, has Docker.
@@ -71,7 +71,7 @@ If not: a row still `MISSING` names its reason; run Step 3 again, then this cell
 
 ### How to read the row "upgrades applied"
 
-It counts the packages with an update waiting. Right after Step 3 it is `ok`. In a few days it will say `MISSING N package(s) to upgrade` again, **even on a healthy machine**: the automatic updates install security fixes only, and the other updates wait for you. That is expected. Chapter 07 applies them once a month. The row would only point to a problem if the automatic updates themselves stopped: that is the row `unattended-upgrades enabled, active`.
+It counts the packages with an update waiting, by simulating the command Step 3 runs, `apt-get --with-new-pkgs upgrade`. That command also installs a new package an upgrade needs (a kernel with a new ABI, for example), which plain `apt-get upgrade` keeps back, and it removes nothing. Right after Step 3 it is `ok`. In a few days it will say `MISSING N package(s) to upgrade` again, **even on a healthy machine**: the automatic updates install security fixes only, and the other updates wait for you. That is expected. Chapter 07 applies them once a month. The row would only point to a problem if the automatic updates themselves stopped: that is the row `unattended-upgrades enabled, active`.
 
 ## Step 5. Cell and verify: reboot, if the check says so
 

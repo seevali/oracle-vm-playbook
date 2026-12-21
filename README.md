@@ -8,7 +8,7 @@ This playbook was written in December 2026. The scripts' `--check` modes were ru
 
 The steps in Oracle's and Cloudflare's web consoles were written from one account's setup and have not yet been walked through by a newcomer. Console pages change, and a step may not match what you see.
 
-The modes that change a machine (`--apply`, `--revert`, and the SSH daemon modes of `scripts/harden.sh`) have not been run on a fresh VM. On 2026-12-10 they were run in throwaway `ubuntu:24.04` Docker containers, with no extra privileges beyond network administration. That run included the SSH daemon modes with systemd running, a lock-out undone by the way back, and the services being switched off and back on. The defects it found were fixed before publication. A container could not show swap, kernel settings, rules being restored at boot, a reboot, or Oracle's own image, so those are still unproven on a fresh VM. Chapter 05 keeps a way back open for that reason. Read each chapter's `Checked on` line and its Undo section before you run it.
+The modes that change a machine (`--apply`, `--revert`, and the SSH daemon modes of `scripts/harden.sh`) have not been run on a fresh VM. On 2026-12-10 those of `scripts/baseline.sh` and `scripts/harden.sh` were run in throwaway `ubuntu:24.04` Docker containers (the `--apply` modes of the developer scripts of chapter 06 were not), with no extra privileges beyond network administration. That run included the SSH daemon modes with systemd running, a lock-out undone by the way back, and the services being switched off and back on. The defects it found were fixed before publication. A container could not show swap, kernel settings, rules being restored at boot, a reboot, or Oracle's own image, so those are still unproven on a fresh VM. Chapter 05 keeps a way back open for that reason. Read each chapter's `Checked on` line and its Undo section before you run it.
 
 Reports of a step that does not match are welcome as issues.
 
@@ -18,7 +18,7 @@ For someone who has not run a cloud server before, on macOS, Linux, or Windows w
 
 ## What you end up with
 
-- An Oracle Cloud account with one "Always Free" ARM virtual machine (4 processor cores and 24 GB of memory at most) running Ubuntu 24.04.
+- An Oracle Cloud account with one "Always Free" ARM virtual machine (2 processor cores and 12 GB of memory; chapter 02 says why, and when 4 and 24 may be billed) running Ubuntu 24.04.
 - A quota rule in the account that makes Oracle refuse anything above the free allowance, and a budget that mails you if money is spent anyway.
 - SSH from your computer to the VM through a Cloudflare Tunnel, behind a login with your e-mail address. The VM has no port open to the internet.
 - A hardened, updated system, and if you like, a comfortable shell and editor on it.
