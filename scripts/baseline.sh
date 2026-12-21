@@ -13,7 +13,8 @@
 #                      --check checks the Docker items whenever Docker is installed, with or without this option.
 #
 # Items, in plain words:
-#  a. Packages: the package lists are refreshed and every pending upgrade is applied (apt-get upgrade), then a few tools
+#  a. Packages: the package lists are refreshed and every pending upgrade is applied (apt-get --with-new-pkgs upgrade:
+#     it also installs a new package an upgrade needs, such as a kernel with a new ABI, and removes nothing), then a few tools
 #     are installed: ca-certificates curl gnupg lsb-release build-essential htop jq unzip rsync unattended-upgrades.
 #     An upgrade can bring a new kernel; the row "reboot required" says so, and this script never reboots.
 #  b. Automatic security updates: /etc/apt/apt.conf.d/20auto-upgrades turns them on and unattended-upgrades runs.
@@ -27,7 +28,7 @@
 #     Two warnings. --with-docker adds a third-party package source to apt: from then on, apt trusts packages signed by
 #     Docker's key as much as Ubuntu's own. And a member of group docker can start a container that mounts / and so can
 #     do anything root can: being in group docker is as good as root. The group takes effect at your next login.
-# Never reboots, never restarts Docker itself (apt-get upgrade is not stopped from upgrading Docker's packages),
+# Never reboots, never restarts Docker itself (the upgrade is not stopped from upgrading Docker's packages),
 # installs no language runtime, downloads nothing except through apt (and, with --with-docker, Docker's signing key from
 # download.docker.com).
 # No --revert: package upgrades are not taken back (apt cannot do that safely). The swap file and the time zone can be:
@@ -87,10 +88,11 @@ lists_age() { # the last refresh of the package lists, as far as a stamp shows i
 lists_state() { find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -printf '%f %s %T@\n' 2>/dev/null | sort || true; }
 upd_app() { "${APT[@]}" update; }
 upg_ok() {
-  local n; n=$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst ' || true)
+  # simulates the same command as upg_app, so an upgrade that needs a new package is counted, not kept back silently
+  local n; n=$(apt-get -s --with-new-pkgs upgrade 2>/dev/null | grep -c '^Inst ' || true)
   [ "$n" = 0 ] || { echo "$n package(s) to upgrade"; return 1; }
 }
-upg_app() { "${APT[@]}" upgrade; }   # the lists were refreshed just before
+upg_app() { "${APT[@]}" --with-new-pkgs upgrade; }   # the lists were refreshed just before
 ess_ok()  { installed $ESSENTIALS; }
 ess_app() { "${APT[@]}" install $ESSENTIALS; }
 

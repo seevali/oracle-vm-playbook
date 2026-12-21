@@ -8,11 +8,11 @@
 #
 # What --apply does on the VM:
 #   - apt packages: git tmux fzf zoxide curl ca-certificates build-essential
-#   - sesh and lazygit into /usr/local/bin, Rust's cargo into ~/.cargo (only to build tmux-thumbs, see below)
+#   - sesh into /usr/bin (from its .deb package), lazygit into /usr/local/bin, Rust's cargo into ~/.cargo (only to build tmux-thumbs, see below)
 #   - tmux plugins under ~/.config/tmux/plugins
 #   - ~/.config/tmux/tmux.conf from config/tmux.conf, ~/.config/sesh/sesh.toml from config/sesh.toml
-#   - an old ~/.tmux.conf is moved aside to ~/.tmux.conf.before-oracle-vm-playbook, because tmux reads it first and
-#     it would hide the new file
+#   - an old ~/.tmux.conf is moved aside to ~/.tmux.conf.before-oracle-vm-playbook, because tmux 3.4 loads it and then
+#     ~/.config/tmux/tmux.conf: both apply, the second wins where they conflict, and the old file's other settings mix in
 #   A file you already have that differs is not lost: the previous version is kept beside it as
 #   <file>.before-oracle-vm-playbook (a later replacement gets a date stamp added), and the row says so.
 #
@@ -84,7 +84,7 @@ check_rows() {
   [ "$(dir_has .config/tmux/plugins/tpm)" = yes ] && row "plugin manager (tpm)" ok || row "plugin manager (tpm)" MISSING
   [ "$(dir_has .config/tmux/plugins/catppuccin/tmux)" = yes ] && row "theme (catppuccin)" ok || row "theme (catppuccin)" MISSING
   cfg_row "~/.config/tmux/tmux.conf" "$CFG/tmux.conf" .config/tmux/tmux.conf
-  [ "$(old_conf)" = absent ] && row "no ~/.tmux.conf" ok "nothing hides the file above" || row "no ~/.tmux.conf" FAIL "present; tmux reads it first (--apply moves it aside)"
+  [ "$(old_conf)" = absent ] && row "no ~/.tmux.conf" ok "nothing mixes into the file above" || row "no ~/.tmux.conf" FAIL "present; tmux loads it too, its settings mix in (--apply moves it aside)"
   cfg_row "~/.config/sesh/sesh.toml" "$CFG/sesh.toml" .config/sesh/sesh.toml
   m="$(plugins_missing)"; [ -z "$m" ] && row "plugins" ok "${PLUGINS[*]}" || row "plugins" MISSING "$m"
   [ "$(thumbs_has)" = yes ] && row "tmux-thumbs built" ok || row "tmux-thumbs built" MISSING
@@ -145,7 +145,7 @@ vm 'set -e; mkdir -p ~/.config/tmux/plugins/catppuccin ~/.config/sesh
 
 if [ "$(old_conf)" = present ]; then
   vm 'set -e; b=~/.tmux.conf.before-oracle-vm-playbook; [ -e "$b" ] && b="$b.$(date +%Y%m%d-%H%M%S)"; mv ~/.tmux.conf "$b"; echo "${b#"$HOME"/}"' \
-    | { read -r b || exit 1; row "no ~/.tmux.conf" changed "your old ~/.tmux.conf is now ~/$b (tmux read it before the new file)"; } \
+    | { read -r b || exit 1; row "no ~/.tmux.conf" changed "your old ~/.tmux.conf is now ~/$b (tmux loaded it as well as the new file)"; } \
     || stop "no ~/.tmux.conf" "could not move it aside"
 else row "no ~/.tmux.conf" ok; fi
 

@@ -5,7 +5,7 @@ shell: bash
 
 # 01 The Oracle account and the free VM
 
-Checked on: 2026-12-10. What the VM is (image, shape, sizes, login user, the public address that can change, the default network rules other than SSH) is as recorded on a working VM of this kind between 2026-12-03 and 2026-12-09. The console paths, the sign-up and the SSH rule of the default network were written from general knowledge and not walked through; each such place says "check this". Not yet walked through by a newcomer.
+Checked on: 2026-12-10. What the VM is (image, shape, sizes, login user, the public address that can change, the default network rules other than SSH) is as recorded on a working VM of this kind between 2026-12-03 and 2026-12-09. The console paths, the sign-up and the SSH rule of the default network were written from general knowledge and not walked through; each such place says "check this". The corrections of 2026-12-21 (the default size of 2 OCPU and 12 GB, and the example output of step 8) were checked against Oracle's documentation; the changed step has not been run on a VM as written. Not yet walked through by a newcomer.
 
 - **You need:** chapter 00 done (`my.env` exists), a payment card, an e-mail address.
 - **You get:** an Oracle Cloud account, a network, one Always Free ARM VM running Ubuntu 24.04, an SSH key for it, and the command `ssh myvm` (your value of `VM`) working from the laptop.
@@ -70,7 +70,7 @@ You can also let the instance form in step 5 create a new VCN for you; then chec
 2. **Name:** something you recognise, for example `myvm`.
 3. **Placement:** keep the suggested availability domain (one of the data centre buildings of the region). If the launch fails for lack of capacity, try another one here.
 4. **Image:** choose **Change image → Ubuntu**, then **Canonical Ubuntu 24.04 Minimal** for **aarch64** (ARM). Its full name looks like `Canonical-Ubuntu-24.04-Minimal-aarch64-<date>`. "Minimal" is Ubuntu with fewer packages pre-installed; chapter 03 adds what is needed. aarch64 is required: the free shape has ARM processors.
-5. **Shape:** choose **Change shape → Ampere → `VM.Standard.A1.Flex`** (look for the label "Always Free-eligible"). Set **OCPUs** and **memory**. The free allowance is 4 OCPU and 24 GB of memory in total, running all month; 4 OCPU / 24 GB uses all of it for this one VM. A smaller size such as 2 OCPU / 12 GB works too and leaves room; the size can be changed later (instance → Edit → shape), which restarts the VM.
+5. **Shape:** choose **Change shape → Ampere → `VM.Standard.A1.Flex`** (look for the label "Always Free-eligible"). Set **OCPUs** to `2` and **memory** to `12` GB. Oracle's Always Free page gives 1,500 OCPU-hours and 9,000 GB-hours a month, enough for 2 OCPU and 12 GB running all month; its price list gives 3,000 and 18,000 (4 OCPU and 24 GB) for paid tenancies, and Oracle does not settle which applies (chapter 02, "What Always Free covers here"). 4 OCPU / 24 GB may be billed above the smaller allowance, at about US$0.01 an OCPU-hour and US$0.0015 a GB-hour. Choosing it is your decision; chapter 02's guard then needs the same numbers. The size can be changed later (instance → Edit → shape), which restarts the VM.
 6. **Networking:** select the VCN from step 4 and its **public** subnet. Make sure **Assign a public IPv4 address** is on.
 7. **Add SSH keys:** choose to paste a public key, and paste the line from step 3. Do not let the console generate a key for you: the playbook uses the key you just made. If the form refuses an `ssh-ed25519` key, make an RSA key instead (after `. ./my.env`: `rm "$SSH_KEY" "$SSH_KEY.pub"` deletes the ed25519 pair, then `ssh-keygen -t rsa -b 4096 -f "$SSH_KEY"`) and paste that; check the accepted key types on https://docs.oracle.com/iaas/Content/Compute/Tasks/managingkeypairs.htm.
 8. **Boot volume:** the disk the VM starts from. Choose **Specify a custom boot volume size** and give it, for example, 100 GB. The free allowance has 200 GB of block storage in total, and every boot volume and every extra disk counts against it, so 100 GB leaves room for 100 GB more. The default size is smaller (around 50 GB); that is fine too if you need less.
@@ -131,11 +131,11 @@ timeout 60 ssh -o BatchMode=yes "$VM" 'uname -m; lsb_release -ds 2>/dev/null || 
 ```text {"ignore":"true"}
 aarch64
 Ubuntu 24.04.5 LTS
-4
-Mem:              23           0          22           0           0          23
+2
+Mem:              11           0          10           0           0          11
 ```
 
-`aarch64` is the ARM processor; the second line is Ubuntu 24.04 (the last digit grows with updates); the third is the number of OCPUs you chose; the fourth starts with the memory in GB, a little below what you chose (24 GB shows as 23), because the system keeps some for itself.
+`aarch64` is the ARM processor; the second line is Ubuntu 24.04 (the last digit grows with updates); the third is the number of OCPUs you chose; the fourth starts with the memory in GB, a little below what you chose (12 GB shows as 11), because the system keeps some for itself.
 
 **If not:**
 

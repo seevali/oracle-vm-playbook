@@ -5,7 +5,7 @@ shell: bash
 
 # 06 Developer comfort (optional)
 
-Checked on: 2026-12-10, the three scripts' `--check` mode run read-only against one Ubuntu 24.04 arm64 VM on Oracle Cloud that has had this setup since 2026-12-04. Their `--apply` mode in this form has not yet been run on a fresh VM; the scripts it is generalised from ran on 2026-12-04. The ssh entries of step 4 are in daily use there since 2026-12-04, without the lines `IdentitiesOnly` and `StrictHostKeyChecking`, which are not tried in this block. Not yet walked through by a newcomer.
+Checked on: 2026-12-10, the three scripts' `--check` mode run read-only against one Ubuntu 24.04 arm64 VM on Oracle Cloud that has had this setup since 2026-12-04. Their `--apply` mode in this form has not yet been run on a fresh VM; the scripts it is generalised from ran on 2026-12-04. The ssh entries of step 4 are in daily use there since 2026-12-04, without the lines `IdentitiesOnly` and `StrictHostKeyChecking`, which are not tried in this block. The correction of 2026-12-21 (why an old `~/.tmux.conf` is moved aside) was checked with tmux 3.4 in an Ubuntu 24.04 container; the changed rows of `scripts/dev-tmux.sh` have not been run on a VM. Not yet walked through by a newcomer.
 
 - **You need:** chapters 00 to 05 done: `ssh "$VM"` works through the Cloudflare Tunnel and the VM is hardened.
 - **You get:** zsh with suggestions inside tmux, tmux sessions that survive a dropped connection and a reboot, Neovim with LazyVim, a set of command line tools, and short ssh names that land you straight in a tmux session (`ssh myvm.main`).
@@ -71,7 +71,7 @@ If not: a `MISSING` row after `--apply` means a step failed; run `--apply` again
 
 tmux keeps your shells running on the VM when the ssh connection drops; you connect again and find everything as you left it. This setup adds: **Ctrl-a** as the prefix key (the key you press before a tmux command), a session picker (**Ctrl-a f**), saving and restoring sessions across a reboot, copying text to your laptop's clipboard through ssh, and lazygit in a popup (**Ctrl-a g**). Every key is in `docs/tmux-cheatsheet.md`.
 
-Two things the script is careful about. It never stops a running tmux, so your open sessions survive a re-run; it loads the new configuration into the running tmux instead. And it moves an old `~/.tmux.conf` aside (to `~/.tmux.conf.before-oracle-vm-playbook`), because tmux reads that file first and it would hide the new one.
+Two things the script is careful about. It never stops a running tmux, so your open sessions survive a re-run; it loads the new configuration into the running tmux instead. And it moves an old `~/.tmux.conf` aside (to `~/.tmux.conf.before-oracle-vm-playbook`), because tmux 3.4 loads that file and then the new one: both apply, the new one wins where they conflict, and settings found only in the old file would mix in.
 
 `config/sesh.toml` names one example session, `main`: your home folder on top and the system log below. Add your own sessions there (the file shows how) and run the apply cell again.
 

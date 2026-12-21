@@ -5,7 +5,7 @@ shell: bash
 
 # 02 Staying free
 
-Checked on: 2026-12-10. The free allowance, the seven quota statements, the console path to quota policies and Oracle's refusal message are as recorded on a working Pay As You Go account between 2026-12-03 and 2026-12-09. The budget and alert were written from general knowledge and not walked through; each such place says "check this". Not yet walked through by a newcomer.
+Checked on: 2026-12-10. The free allowance, the seven quota statements, the console path to quota policies and Oracle's refusal message are as recorded on a working Pay As You Go account between 2026-12-03 and 2026-12-09. The budget and alert were written from general knowledge and not walked through; each such place says "check this". The corrections of 2026-12-21 (the A1 numbers 2 and 12, the quota names and their scope, volume backups, the AMD quota name) were checked against Oracle's documentation; the changed statements have not been pasted into a console as written. Not yet walked through by a newcomer.
 
 - **You need:** an Oracle account (chapter 01, step 1). The VM may exist already or come after this chapter.
 - **You get:** a quota policy that makes Oracle refuse any VM or disk above the free allowance, and a budget that mails you if money is spent anyway.
@@ -14,9 +14,9 @@ Checked on: 2026-12-10. The free allowance, the seven quota statements, the cons
 
 ## What "Always Free" covers here
 
-Oracle's Always Free allowance, for what this playbook uses, as it stood on 2026-12-09:
+Oracle's Always Free allowance, for what this playbook uses, as it stood on 2026-12-21:
 
-- **ARM compute (Ampere A1):** 3,000 OCPU-hours and 18,000 GB-hours of memory a month. An OCPU-hour is one OCPU running for one hour. That is about 4 OCPU and 24 GB running all month. A 31-day month at 4 OCPU / 24 GB is 2,976 OCPU-hours and 17,856 GB-hours, so a VM of that size uses the whole allowance and leaves no room for a second ARM VM, however small, without a bill.
+- **ARM compute (Ampere A1):** Oracle's Always Free page gives 1,500 OCPU-hours and 9,000 GB-hours of memory a month. An OCPU-hour is one OCPU running for one hour. That is enough for 2 OCPU and 12 GB running all month: a 31-day month at 2 OCPU / 12 GB is 1,488 OCPU-hours and 8,928 GB-hours, so a VM of that size uses nearly the whole allowance and leaves no room for a second ARM VM, however small, without a bill. Oracle's price list (parts B93297 and B93298) gives 3,000 OCPU-hours and 18,000 GB-hours (4 OCPU and 24 GB all month) for paid tenancies. Oracle does not settle which of the two applies to your account. This playbook therefore uses 2 OCPU and 12 GB. At 4 OCPU / 24 GB, what is above 1,500 and 9,000 may be billed at about US$0.01 an OCPU-hour and US$0.0015 a GB-hour: about US$28 for a 31-day month. Whether to raise to 4 and 24 is your decision (step 1, "If you want 4 OCPU and 24 GB").
 - **Block storage:** 200 GB in total, for boot volumes and extra disks together. A 100 GB boot volume is half of it.
 
 Oracle changes its offer from time to time. Compare these numbers with Oracle's own page before you go on: https://www.oracle.com/cloud/free/ and https://docs.oracle.com/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm. If they differ, use Oracle's numbers in the statements of step 1.
@@ -38,10 +38,10 @@ On a free account the guard does no harm, and it is already in place if you upgr
 ```text {"ignore":"true"}
 zero compute-core quotas in tenancy
 zero compute-memory quotas in tenancy
-set compute-core quota standard-a1-core-count to 4 in tenancy
-set compute-memory quota standard-a1-memory-count to 24 in tenancy
-set compute-core quota standard-a1-core-regional-count to 4 in tenancy
-set compute-memory quota standard-a1-memory-regional-count to 24 in tenancy
+set compute-core quota standard-a1-core-count to 2 in tenancy
+set compute-memory quota standard-a1-memory-count to 12 in tenancy
+set compute-core quota standard-a1-core-regional-count to 2 in tenancy
+set compute-memory quota standard-a1-memory-regional-count to 12 in tenancy
 set block-storage quota total-storage-gb to 200 in tenancy
 ```
 
@@ -50,12 +50,16 @@ set block-storage quota total-storage-gb to 200 in tenancy
 What each line does:
 
 - The two `zero` lines set the ceiling of **every** compute shape, processor cores and memory, to zero. On their own they would forbid every VM.
-- The four `set` lines then allow the ARM shape (A1) again, up to 4 OCPU and 24 GB of memory in total: the free allowance. Oracle counts A1 in two ways, per availability domain (`standard-a1-core-count`, `standard-a1-memory-count`) and per region (the two `-regional-count` lines), and the guard caps both. (That reading of the two counters is general knowledge; check it on https://docs.oracle.com/iaas/Content/Quotas/Concepts/resourcequotas.htm.)
-- The last line caps all block storage (boot volumes and extra disks) at 200 GB.
+- The four `set` lines then allow the ARM shape (A1) again, up to 2 OCPU and 12 GB of memory in total: the free allowance as Oracle's Always Free page gives it. `standard-a1-core-count` and `standard-a1-memory-count` are on Oracle's compute quota reference (https://docs.oracle.com/iaas/Content/Quotas/Concepts/resourcequotas_topic-Compute_Quotas.htm), which gives the availability domain as their scope. The two `-regional-count` names are not on that page; Oracle's console accepted them on 2026-12-03, and the guard keeps them as a second cap.
+- The last line caps the size of boot volumes and extra disks together at 200 GB. `total-storage-gb` is on Oracle's block volume quota reference (https://docs.oracle.com/iaas/Content/Quotas/Concepts/resourcequotas_topic-Block_Volume_Quotas.htm), which gives the availability domain as its scope. Volume backups are not capped by this policy: they have their own quota, `backup-count`, which the policy does not set.
 
-A VM made as in chapter 01 fits under these numbers, so it keeps running, or can still be created if you have none yet. Do not raise any of them: above them, usage is billed.
+**What `in tenancy` covers.** Oracle's pages disagree on whether a line ending in `in tenancy` caps the whole tenancy or each availability domain (and, for a regional counter, each region). The section "Scope" of https://docs.oracle.com/iaas/Content/Quotas/Concepts/quota_policy_syntax.htm says each availability domain; https://docs.oracle.com/iaas/Content/Quotas/Concepts/sample_quotas.htm says the whole tenancy. If the first page is right, in a home region with three availability domains the 200 GB line may allow 600 GB, and the A1 lines their numbers in each of the three. A region with one availability domain is not affected. The regions page of chapter 01, step 1, lists how many your region has.
 
-The `zero` lines also block the small AMD shapes that Oracle offers on the free allowance as well. That is on purpose: the guard allows exactly one kind of VM. If you want the AMD ones too, you have to add `set` lines for them yourself; check their names and limits on the pages above.
+A VM made as in chapter 01 fits under these numbers, so it keeps running, or can still be created if you have none yet. Do not raise any of them: above them, usage may be billed.
+
+**If you want 4 OCPU and 24 GB.** That is your decision, not the playbook's. It means accepting that the part above 1,500 OCPU-hours and 9,000 GB-hours a month may be billed (about US$28 for a 31-day month, "What Always Free covers here"). If you decide so, change `2` to `4` and `12` to `24` in the four A1 lines, and nothing else; then resize the VM (chapter 01, step 5). Watch **Cost analysis** (step 3) for a compute cost line in the month after.
+
+The `zero` lines also block the small AMD shapes that Oracle offers on the free allowance as well. That is on purpose: the guard allows exactly one kind of VM. If you want the AMD ones too, you have to add `set` lines for them yourself. Oracle's compute quota reference (link above) names `standard-e2-micro-core-count`, in the `compute-core` family, for the AMD shape `VM.Standard.E2.1.Micro`, and lists no memory quota for that shape. Check its limits on the Always Free page above.
 
 ## 2. Console step: read the guard back
 
@@ -84,7 +88,7 @@ This whole step is general knowledge of Oracle's console and was not walked thro
 
 ## What the guard does not cover
 
-- Only compute (cores and memory) and block storage are capped. Every other service is not limited by these seven statements: object storage, databases, load balancers, outgoing network traffic above the free amount, and anything else. This playbook uses none of them; if you try one, read its free limits first.
+- Only compute (cores and memory) and the size of block and boot volumes are capped. Volume backups are not (step 1). Every other service is not limited by these seven statements: object storage, databases, load balancers, outgoing network traffic above the free amount, and anything else. This playbook uses none of them; if you try one, read its free limits first.
 - It does not change what your VM does inside. A VM that runs all month at the full size is still inside the allowance; that is what the numbers are for.
 - The budget e-mail arrives after money has been spent, not before.
 
